@@ -149,14 +149,14 @@ internal fun <T> IosSegmentedControl(
             )
         val trackHeightDp = with(density) { trackSize.height.toDp() }
         val hitHeight = trackHeightDp.coerceAtLeast(48.dp)
-        val thumbHeight = (trackHeightDp - innerPadding * 2).coerceAtLeast(28.dp)
+        val thumbHeight = (trackHeightDp - innerPadding * 2).coerceAtLeast(30.dp)
 
         Box(
             modifier =
                 Modifier.fillMaxWidth()
-                    .heightIn(min = 32.dp)
+                    .heightIn(min = 34.dp)
                     .onSizeChanged { trackSize = it }
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(CircleShape)
                     .background(colors.segmentedTrack)
                     .padding(innerPadding),
         ) {
@@ -167,9 +167,9 @@ internal fun <T> IosSegmentedControl(
                         .height(thumbHeight)
                         .then(
                             if (colors.isDark) Modifier
-                            else Modifier.shadow(1.dp, RoundedCornerShape(7.dp), clip = false),
+                            else Modifier.shadow(1.dp, CircleShape, clip = false),
                         )
-                        .background(colors.segmentedThumb, RoundedCornerShape(7.dp)),
+                        .background(colors.segmentedThumb, CircleShape),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -180,7 +180,7 @@ internal fun <T> IosSegmentedControl(
                     Box(
                         modifier =
                             Modifier.weight(1f)
-                                .heightIn(min = 28.dp)
+                                .heightIn(min = 30.dp)
                                 .padding(horizontal = 4.dp, vertical = 4.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -200,7 +200,7 @@ internal fun <T> IosSegmentedControl(
             }
         }
 
-        // Transparent >=48dp interactive slots preserve the compact 32dp track visually while
+        // Transparent >=48dp interactive slots preserve the compact 34dp pill track visually while
         // keeping every segment easy to tap and individually focusable in TalkBack.
         Row(
             modifier = Modifier.fillMaxWidth().height(hitHeight).selectableGroup(),
@@ -213,7 +213,7 @@ internal fun <T> IosSegmentedControl(
                     modifier =
                         Modifier.weight(1f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(CircleShape)
                             .selectable(
                                 selected = isSelected,
                                 enabled = enabled,

@@ -11,11 +11,12 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * Application theme combining OLED Dark (`#000000` / `#161618`) and iOS Grouped Light (`#F2F2F7` /
- * `#FFFFFF`) surfaces with optional Android 12+ Dynamic Color accent overrides.
+ * Application theme combining OLED Dark (`#000000` / `#1C1C1E` / `#2C2C2E`) and iOS Grouped Light
+ * (`#F2F2F7` / `#FFFFFF`) surfaces with optional Android 12+ Dynamic Color accent overrides.
  *
- * When [dynamicColor] is enabled on Android 12+, OLED / Grouped surface hierarchy stays intact
- * while primary accent highlights adapt to the system wallpaper accent.
+ * Defaults to [dynamicColor] = `false` so true iOS OLED surfaces and accent ship out of the box.
+ * When [dynamicColor] is enabled on Android 12+, OLED / Grouped surface tokens stay locked while
+ * primary accent highlights adapt to the system wallpaper accent.
  */
 object TeldriveTheme {
     val colors: TeldriveColors
@@ -28,7 +29,7 @@ object TeldriveTheme {
 @Composable
 fun TeldriveTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val baseColors = if (darkTheme) OledTeldriveColors else LightTeldriveColors
@@ -51,8 +52,6 @@ fun TeldriveTheme(
                     accentOnElevated = dynamic.primary,
                     accentFill = dynamic.primary,
                     onAccent = dynamic.onPrimary,
-                    filterSelectedBg = dynamic.primary,
-                    filterSelectedFg = dynamic.onPrimary,
                 )
         } else {
             baseScheme to baseColors

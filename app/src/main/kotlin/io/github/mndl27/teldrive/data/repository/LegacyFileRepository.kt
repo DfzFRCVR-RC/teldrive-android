@@ -31,14 +31,16 @@ import retrofit2.Retrofit
  * File listing, search, and download streams for Teldrive 1.8.3 (`Legacy183`).
  *
  * The default [FolderQuery] browses page-based (`GET /api/files`): root is requested with `path=/`
- * and nested folders with `parentId=<id>`. Sort/category-only changes keep that same `path=/` root
- * listing (`operation=find` with no `parentId`); using `parentId=nil` there would return the
- * drive's literal root row instead. Direct-child root text search uses the root folder id learned
- * from the listing's `parentId` values when available (or `nil` as a fallback), while whole-drive
- * text search uses `operation=find&deepSearch=true&path=/` with no parent narrowing. `searchType`
- * is never sent, so the server defaults to text matching. Downloads stream from `GET
- * /api/files/{id}/{name}?download=1`; the scoped `access_token` cookie is attached exclusively by
- * the existing `AuthInterceptor`.
+ * and nested folders with `parentId=<id>`. Sort-only and `ThisFolder` category queries keep that
+ * same `path=/` root listing (`operation=find` with no `parentId`); using `parentId=nil` there
+ * would return the drive's literal root row instead. Direct-child root text search uses the root
+ * folder id learned from the listing's `parentId` values when available (or `nil` as a fallback).
+ * Whole-drive text search uses `operation=find&deepSearch=true&path=/` with no parent narrowing,
+ * while whole-drive category-only queries use `operation=find` without `path`, `parentId`, or
+ * `deepSearch` (upstream 1.8.3 ignores `deepSearch` when `query` is empty and narrows `path=/` to
+ * root's direct children). `searchType` is never sent, so the server defaults to text matching.
+ * Downloads stream from `GET /api/files/{id}/{name}?download=1`; the scoped `access_token` cookie
+ * is attached exclusively by the existing `AuthInterceptor`.
  */
 class LegacyFileRepository(
     createAuthenticatedRetrofit: () -> Retrofit,
@@ -63,24 +65,30 @@ class LegacyFileRepository(
             val searchText = query.search.takeIf { it.isNotBlank() }
             val categories = query.categories.takeIf { it.isNotEmpty() }?.map(DriveCategory::wire)
             val page = pageToken?.toIntOrNull()?.takeIf { it >= 1 } ?: 1
-            // Whole-drive text search uses the server's recursive CTE: deepSearch=true
-            // with path=/ includes the entire drive, folders included. Sort/category-only
-            // changes deliberately stay in the current folder and never trigger this scope.
-            val wholeDriveSearch =
+            // Whole-drive text search uses the server's recursive CTE (`deepSearch=true&path=/`).
+            // Whole-drive category-only queries omit `path`, `parentId`, and `deepSearch` because
+            // Teldrive 1.8.3 ignores `deepSearch` when `query` is empty and narrows `path=/` to
+            // direct children of root.
+            val wholeDriveTextSearch =
                 query.search.isNotBlank() && query.scope == SearchScope.WholeDrive
-            // path=/ preserves the existing root listing for sort/category-only changes.
-            // parentId=nil is needed only for direct-child *text search* at root; using it
+            val wholeDriveCategorySearch =
+                query.search.isBlank() &&
+                    query.categories.isNotEmpty() &&
+                    query.scope == SearchScope.WholeDrive
+            // path=/ preserves the existing root listing for sort-only and ThisFolder category
+            // changes. parentId=nil is needed only for direct-child *text search* at root; using it
             // for sort/category would return the drive's literal "root" entry instead.
-            val rootSearchUsesPath = folderId == null && searchText == null
+            val rootSearchUsesPath =
+                folderId == null && searchText == null && !wholeDriveCategorySearch
             val response =
                 api<LegacyFilesApi>(profileGeneration)
                     .listFiles(
                         operation = if (searching) FIND_OPERATION else LIST_OPERATION,
-                        path = if (wholeDriveSearch || rootSearchUsesPath) ROOT_PATH else null,
-                        deepSearch = if (wholeDriveSearch) true else null,
+                        path = if (wholeDriveTextSearch || rootSearchUsesPath) ROOT_PATH else null,
+                        deepSearch = if (wholeDriveTextSearch) true else null,
                         parentId =
                             when {
-                                wholeDriveSearch -> null
+                                wholeDriveTextSearch || wholeDriveCategorySearch -> null
                                 searching && folderId == null && searchText != null ->
                                     ROOT_PARENT_ID
                                 else -> folderId

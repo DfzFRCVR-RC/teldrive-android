@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -267,8 +268,9 @@ private fun FilesScreenContent(
     val density = LocalDensity.current
     val isLargeFontScale = LocalConfiguration.current.fontScale >= 1.3f
     var floatingBarHeightPx by remember { mutableIntStateOf(0) }
-    val listBottomPadding =
-        with(density) { floatingBarHeightPx.toDp() }.coerceAtLeast(96.dp) + 12.dp
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val measuredBarHeight = with(density) { floatingBarHeightPx.toDp() }
+    val listBottomPadding = maxOf(112.dp + navBarBottom, measuredBarHeight + 12.dp)
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -373,7 +375,13 @@ private fun FilesScreenContent(
                             EmptyFolderContainer(
                                 isRefreshing = uiState.isRefreshing,
                                 hasActiveQuery = uiState.hasActiveQuery,
+                                showSearchWholeDrive =
+                                    uiState.hasActiveQuery &&
+                                        uiState.query.scope == SearchScope.ThisFolder,
                                 bottomPadding = listBottomPadding,
+                                onSearchWholeDrive = {
+                                    onSearchScopeChanged(SearchScope.WholeDrive)
+                                },
                                 onRefresh = onRefresh,
                             )
                         else ->
@@ -398,7 +406,6 @@ private fun FilesScreenContent(
                 query = uiState.query,
                 onSearchChanged = onSearchChanged,
                 onSearchScopeChanged = onSearchScopeChanged,
-                onSortChanged = onSortChanged,
                 onBarHeightChanged = { floatingBarHeightPx = it },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
@@ -530,8 +537,10 @@ private fun FilesTopUtilityRow(
                     expanded = moreMenuExpanded,
                     onDismissRequest = { moreMenuExpanded = false },
                     shape = RoundedCornerShape(14.dp),
-                    containerColor = colors.surfaceElevated,
-                    border = BorderStroke(0.5.dp, colors.divider),
+                    containerColor = colors.surfaceGrouped,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(0.5.dp, colors.outlineVariant),
                 ) {
                     MenuSectionTitle(stringResource(R.string.files_sort_label))
                     val directionSpoken =
@@ -552,8 +561,7 @@ private fun FilesTopUtilityRow(
                                     Text(
                                         text = label,
                                         color =
-                                            if (isSelected) colors.accentOnElevated
-                                            else colors.textPrimary,
+                                            if (isSelected) colors.accent else colors.textPrimary,
                                         style = type.bodyPrimary,
                                     )
                                     if (isSelected) {
@@ -563,7 +571,7 @@ private fun FilesTopUtilityRow(
                                         Text(
                                             text = arrow,
                                             modifier = Modifier.clearAndSetSemantics {},
-                                            color = colors.accentOnElevated,
+                                            color = colors.accent,
                                             style = type.bodyPrimary,
                                         )
                                     }
@@ -575,7 +583,7 @@ private fun FilesTopUtilityRow(
                                         Icon(
                                             painter = painterResource(R.drawable.ic_check),
                                             contentDescription = null,
-                                            tint = colors.accentOnElevated,
+                                            tint = colors.accent,
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
@@ -724,7 +732,8 @@ private fun CategoryPill(
             modifier =
                 Modifier.heightIn(min = 32.dp)
                     .background(
-                        color = if (isSelected) colors.filterSelectedBg else colors.surfaceGrouped,
+                        color =
+                            if (isSelected) colors.filterSelectedBg else colors.filterUnselectedBg,
                         shape = CircleShape,
                     )
                     .padding(horizontal = 14.dp, vertical = 6.dp),
@@ -732,7 +741,7 @@ private fun CategoryPill(
         ) {
             Text(
                 text = label,
-                color = if (isSelected) colors.filterSelectedFg else colors.textSecondary,
+                color = if (isSelected) colors.filterSelectedFg else colors.filterUnselectedFg,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
@@ -747,7 +756,9 @@ private fun CategoryPill(
 private fun EmptyFolderContainer(
     isRefreshing: Boolean,
     hasActiveQuery: Boolean,
+    showSearchWholeDrive: Boolean,
     bottomPadding: Dp,
+    onSearchWholeDrive: () -> Unit,
     onRefresh: () -> Unit,
 ) {
     val colors = TeldriveTheme.colors
@@ -785,6 +796,20 @@ private fun EmptyFolderContainer(
                             style = type.bodyPrimary,
                             modifier = Modifier.announceChanges(),
                         )
+                        if (showSearchWholeDrive) {
+                            Button(
+                                onClick = onSearchWholeDrive,
+                                shape = CircleShape,
+                                colors =
+                                    ButtonDefaults.buttonColors(
+                                        containerColor = colors.accent,
+                                        contentColor = colors.onAccent,
+                                    ),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) {
+                                Text(stringResource(R.string.files_search_whole_drive))
+                            }
+                        }
                     }
                 }
             }
@@ -992,8 +1017,8 @@ private fun EntryRow(
                 Icon(
                     painter = painterResource(R.drawable.ic_chevron_right),
                     contentDescription = null,
-                    tint = colors.textSecondary.copy(alpha = 0.75f),
-                    modifier = Modifier.size(18.dp).clearAndSetSemantics {},
+                    tint = colors.chevron,
+                    modifier = Modifier.size(16.dp).clearAndSetSemantics {},
                 )
             } else {
                 EntryTrailingAction(
@@ -1228,7 +1253,6 @@ private fun FloatingBottomSearchBar(
     query: FolderQuery,
     onSearchChanged: (String) -> Unit,
     onSearchScopeChanged: (SearchScope) -> Unit,
-    onSortChanged: (SortField, Boolean) -> Unit,
     onBarHeightChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1246,25 +1270,22 @@ private fun FloatingBottomSearchBar(
             if (query.scope == SearchScope.ThisFolder) R.string.files_search_scope_folder
             else R.string.files_search_scope_drive,
         )
-    val sortLabel = stringResource(sortFieldLabelRes(query.sortField))
-    val orderLabel =
-        stringResource(if (query.ascending) R.string.files_sort_asc else R.string.files_sort_desc)
-    val tuneStateDesc = "$scopeLabel, $sortLabel $orderLabel"
-    val hasNonDefaultOptions =
-        query.scope == SearchScope.ThisFolder ||
-            query.sortField != SortField.Name ||
-            !query.ascending
+    val hasNonDefaultOptions = query.scope == SearchScope.ThisFolder
 
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .onSizeChanged { onBarHeightChanged(it.height) }
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, colors.bottomScrim),
+                        0.0f to Color.Transparent,
+                        0.32f to colors.bottomScrim.copy(alpha = 0.85f),
+                        0.58f to colors.bottomScrim,
+                        1.0f to colors.bottomScrim,
                     ),
-                ),
+                )
+                .padding(top = 24.dp)
+                .onSizeChanged { onBarHeightChanged(it.height) },
     ) {
         Row(
             modifier =
@@ -1360,7 +1381,7 @@ private fun FloatingBottomSearchBar(
                             .clickable(role = Role.Button) { tuneMenuExpanded = true }
                             .semantics {
                                 contentDescription = tuneCd
-                                stateDescription = tuneStateDesc
+                                stateDescription = scopeLabel
                             },
                     shape = CircleShape,
                     color = colors.floatingBar,
@@ -1381,8 +1402,10 @@ private fun FloatingBottomSearchBar(
                     expanded = tuneMenuExpanded,
                     onDismissRequest = { tuneMenuExpanded = false },
                     shape = RoundedCornerShape(14.dp),
-                    containerColor = colors.surfaceElevated,
-                    border = BorderStroke(0.5.dp, colors.divider),
+                    containerColor = colors.surfaceGrouped,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(0.5.dp, colors.outlineVariant),
                 ) {
                     MenuSectionTitle(stringResource(R.string.files_search_scope_label))
                     SearchScope.entries.forEach { option ->
@@ -1399,9 +1422,7 @@ private fun FloatingBottomSearchBar(
                             text = {
                                 Text(
                                     text = label,
-                                    color =
-                                        if (isSelected) colors.accentOnElevated
-                                        else colors.textPrimary,
+                                    color = if (isSelected) colors.accent else colors.textPrimary,
                                     style = type.bodyPrimary,
                                 )
                             },
@@ -1411,7 +1432,7 @@ private fun FloatingBottomSearchBar(
                                         Icon(
                                             painter = painterResource(R.drawable.ic_check),
                                             contentDescription = null,
-                                            tint = colors.accentOnElevated,
+                                            tint = colors.accent,
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
@@ -1429,55 +1450,6 @@ private fun FloatingBottomSearchBar(
                             },
                         )
                     }
-
-                    OledInsetDivider(startIndent = 12.dp, endIndent = 12.dp)
-                    MenuSectionTitle(stringResource(R.string.files_sort_label))
-                    SORT_FIELDS.forEach { (field, labelRes) ->
-                        val isSelected = query.sortField == field
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(labelRes),
-                                    color =
-                                        if (isSelected) colors.accentOnElevated
-                                        else colors.textPrimary,
-                                    style = type.bodyPrimary,
-                                )
-                            },
-                            trailingIcon =
-                                if (isSelected) {
-                                    {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_check),
-                                            contentDescription = null,
-                                            tint = colors.accentOnElevated,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                            modifier =
-                                Modifier.semantics {
-                                    selected = isSelected
-                                    role = Role.RadioButton
-                                },
-                            onClick = {
-                                tuneMenuExpanded = false
-                                onSortChanged(field, query.ascending)
-                            },
-                        )
-                    }
-
-                    OledInsetDivider(startIndent = 12.dp, endIndent = 12.dp)
-                    MenuSectionTitle(stringResource(R.string.files_sort_order_label))
-                    SortDirectionMenuItems(
-                        ascending = query.ascending,
-                        onSelectAscending = { asc ->
-                            tuneMenuExpanded = false
-                            onSortChanged(query.sortField, asc)
-                        },
-                    )
                 }
             }
         }
@@ -1519,7 +1491,7 @@ private fun SortDirectionMenuItems(
             text = {
                 Text(
                     text = stringResource(labelRes),
-                    color = if (isSelected) colors.accentOnElevated else colors.textPrimary,
+                    color = if (isSelected) colors.accent else colors.textPrimary,
                     style = type.bodyPrimary,
                 )
             },
@@ -1529,7 +1501,7 @@ private fun SortDirectionMenuItems(
                         Icon(
                             painter = painterResource(R.drawable.ic_check),
                             contentDescription = null,
-                            tint = colors.accentOnElevated,
+                            tint = colors.accent,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -1899,13 +1871,6 @@ private fun entrySubtitle(entry: DriveEntry): String? {
     if (entry.encrypted) parts += stringResource(R.string.files_encrypted_badge)
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
-
-private fun sortFieldLabelRes(field: SortField): Int =
-    when (field) {
-        SortField.Name -> R.string.files_sort_name
-        SortField.UpdatedAt -> R.string.files_sort_date
-        SortField.Size -> R.string.files_sort_size
-    }
 
 private fun formatSize(bytes: Long?): String? {
     if (bytes == null || bytes < 0) return null

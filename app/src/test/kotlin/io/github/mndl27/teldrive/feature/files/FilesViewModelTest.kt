@@ -303,6 +303,86 @@ class FilesViewModelTest {
     }
 
     @Test
+    fun categoryFilterReactsToSearchScopeChanges() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile = ServerProfile(baseUrl = server.url("/").toString(), updatedAtEpochMs = 1)
+            val vm = signedIn(profile, Credential.ApiKey("key"))
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            vm.onCategoryToggled(DriveCategory.Image)
+            val drive = vm.awaitState {
+                it.query.categories == setOf(DriveCategory.Image) && !it.isLoading
+            }
+            assertEquals(SearchScope.WholeDrive, drive.query.scope)
+            val driveRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("drive", driveRequest.url.queryParameter("scope"))
+            assertEquals("image", driveRequest.url.queryParameter("category"))
+            assertNull(driveRequest.url.queryParameter("parentId"))
+
+            server.enqueue(MockResponse(body = EMPTY_BODY))
+            vm.onSearchScopeChanged(SearchScope.ThisFolder)
+            val folder = vm.awaitState {
+                it.query.scope == SearchScope.ThisFolder && !it.isLoading && it.entries.isEmpty()
+            }
+            assertEquals(setOf(DriveCategory.Image), folder.query.categories)
+            val folderRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("folder", folderRequest.url.queryParameter("scope"))
+            assertEquals("image", folderRequest.url.queryParameter("category"))
+        }
+    }
+
+    @Test
+    fun nameSortIsCaseInsensitiveNaturalWithFoldersPinnedFirst() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val profile = ServerProfile(baseUrl = server.url("/").toString(), updatedAtEpochMs = 1)
+            val vm = signedIn(profile, Credential.ApiKey("key"))
+            val mixedBody =
+                """{"items":[""" +
+                    """{"id":"m","name":"Medal","kind":"folder","encryption":false,""" +
+                    """"status":"active","modTime":"2026-12-04T00:00:00Z","generation":1,""" +
+                    """"createdAt":"2026-12-04T00:00:00Z","updatedAt":"2026-12-04T00:00:00Z"},""" +
+                    """{"id":"f10","name":"file10.txt","kind":"file","mimeType":"text/plain",""" +
+                    """"size":10,"encryption":false,"status":"active",""" +
+                    """"modTime":"2026-12-04T00:00:00Z","generation":1,""" +
+                    """"createdAt":"2026-12-04T00:00:00Z","updatedAt":"2026-12-04T00:00:00Z"},""" +
+                    """{"id":"a","name":"agent-brain-backup","kind":"folder",""" +
+                    """"encryption":false,""" +
+                    """"status":"active","modTime":"2026-12-04T00:00:00Z","generation":1,""" +
+                    """"createdAt":"2026-12-04T00:00:00Z","updatedAt":"2026-12-04T00:00:00Z"},""" +
+                    """{"id":"g","name":"Games","kind":"folder","encryption":false,""" +
+                    """"status":"active","modTime":"2026-12-04T00:00:00Z","generation":1,""" +
+                    """"createdAt":"2026-12-04T00:00:00Z","updatedAt":"2026-12-04T00:00:00Z"},""" +
+                    """{"id":"f2","name":"file2.txt","kind":"file","mimeType":"text/plain",""" +
+                    """"size":2,"encryption":false,"status":"active",""" +
+                    """"modTime":"2026-12-04T00:00:00Z","generation":1,""" +
+                    """"createdAt":"2026-12-04T00:00:00Z","updatedAt":"2026-12-04T00:00:00Z"},""" +
+                    """{"id":"an","name":"anime","kind":"folder","encryption":false,""" +
+                    """"status":"active","modTime":"2026-12-04T00:00:00Z","generation":1,""" +
+                    """"createdAt":"2026-12-04T00:00:00Z","updatedAt":"2026-12-04T00:00:00Z"}]}"""
+
+            server.enqueue(MockResponse(body = mixedBody))
+            vm.start()
+            val asc = vm.awaitState { it.entries.size == 6 && !it.isLoading }
+            assertEquals(
+                listOf("agent-brain-backup", "anime", "Games", "Medal", "file2.txt", "file10.txt"),
+                asc.entries.map(DriveEntry::name),
+            )
+
+            server.enqueue(MockResponse(body = mixedBody))
+            vm.onSortChanged(SortField.Name, ascending = false)
+            val desc = vm.awaitState {
+                !it.query.ascending && it.entries.size == 6 && !it.isLoading
+            }
+            assertEquals(
+                listOf("Medal", "Games", "anime", "agent-brain-backup", "file10.txt", "file2.txt"),
+                desc.entries.map(DriveEntry::name),
+            )
+        }
+    }
+
+    @Test
     fun firstPageFailureIsRecoverableViaRetry() = runBlocking {
         MockWebServer().use { server ->
             server.start()

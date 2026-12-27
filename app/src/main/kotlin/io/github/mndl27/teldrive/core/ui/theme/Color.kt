@@ -8,13 +8,18 @@ import androidx.compose.ui.graphics.Color
 
 // --- iOS OLED Dark Palette ------------------------------------------------------------------
 val OledBackground = Color(0xFF000000)
-val OledSurfaceGrouped = Color(0xFF161618)
-val OledSurfaceElevated = Color(0xFF242426)
+val OledSurfaceGrouped = Color(0xFF1C1C1E)
+val OledSurfaceElevated = Color(0xFF2C2C2E)
+val OledOutlineVariant = Color(0xFF2C2C2E)
 val OledFloatingBar = Color(0xEB1C1C1E)
 val OledFloatingBarBorder = Color(0x1FFFFFFF)
 val OledDivider = Color(0x14FFFFFF)
 val OledTextPrimary = Color(0xFFF5F5F7)
 val OledTextSecondary = Color(0xFF8E8E93)
+val OledChevron = Color(0xFF5E5E63)
+val OledPillUnselectedText = Color(0xFFEBEBF5)
+val OledSegmentedTrack = Color(0xFF121214)
+val OledSegmentedThumb = Color(0xFF3A3A3C)
 val IosBlue = Color(0xFF0A84FF)
 val IosBlueFillDark = Color(0xFF006BE0)
 val IosGreen = Color(0xFF30D158)
@@ -48,9 +53,11 @@ data class TeldriveColors(
     val floatingBarBorder: Color,
     val bottomScrim: Color,
     val divider: Color,
+    val outlineVariant: Color,
     val buttonBorder: Color,
     val textPrimary: Color,
     val textSecondary: Color,
+    val chevron: Color,
     val accent: Color,
     val accentOnElevated: Color,
     val accentFill: Color,
@@ -66,6 +73,8 @@ data class TeldriveColors(
     val switchBorderUnchecked: Color,
     val filterSelectedBg: Color,
     val filterSelectedFg: Color,
+    val filterUnselectedBg: Color,
+    val filterUnselectedFg: Color,
     val shimmerBase: Color,
     val shimmerHighlight: Color,
     val isDark: Boolean,
@@ -78,11 +87,13 @@ internal val OledTeldriveColors =
         surfaceElevated = OledSurfaceElevated,
         floatingBar = OledFloatingBar,
         floatingBarBorder = OledFloatingBarBorder,
-        bottomScrim = Color(0xD9000000),
+        bottomScrim = OledBackground,
         divider = OledDivider,
+        outlineVariant = OledOutlineVariant,
         buttonBorder = Color(0x14FFFFFF),
         textPrimary = OledTextPrimary,
         textSecondary = OledTextSecondary,
+        chevron = OledChevron,
         accent = IosBlue,
         accentOnElevated = Color(0xFF389BFF),
         accentFill = IosBlueFillDark,
@@ -92,12 +103,14 @@ internal val OledTeldriveColors =
         red = IosRed,
         errorContainer = Color(0xFF2C1214),
         onErrorContainer = Color(0xFFFFB4AB),
-        segmentedTrack = Color(0xFF0D0D0F),
-        segmentedThumb = OledSurfaceElevated,
+        segmentedTrack = OledSegmentedTrack,
+        segmentedThumb = OledSegmentedThumb,
         switchTrackUnchecked = Color(0xFF39393D),
         switchBorderUnchecked = Color(0xFF636366),
-        filterSelectedBg = OledTextPrimary,
-        filterSelectedFg = OledBackground,
+        filterSelectedBg = Color.White,
+        filterSelectedFg = Color.Black,
+        filterUnselectedBg = OledSurfaceGrouped,
+        filterUnselectedFg = OledPillUnselectedText,
         shimmerBase = OledSurfaceElevated,
         shimmerHighlight = Color(0xFF343438),
         isDark = true,
@@ -110,11 +123,13 @@ internal val LightTeldriveColors =
         surfaceElevated = LightSurfaceElevated,
         floatingBar = LightFloatingBar,
         floatingBarBorder = LightFloatingBarBorder,
-        bottomScrim = Color(0xE6F2F2F7),
+        bottomScrim = LightBackground,
         divider = LightDivider,
+        outlineVariant = Color(0xFFD1D1D6),
         buttonBorder = Color(0x14000000),
         textPrimary = LightTextPrimary,
         textSecondary = LightTextSecondary,
+        chevron = LightTextSecondary.copy(alpha = 0.75f),
         accent = IosBlueLight,
         accentOnElevated = IosBlueLight,
         accentFill = IosBlueLight,
@@ -130,6 +145,8 @@ internal val LightTeldriveColors =
         switchBorderUnchecked = Color(0xFF8E8E93),
         filterSelectedBg = LightTextPrimary,
         filterSelectedFg = LightSurfaceGrouped,
+        filterUnselectedBg = LightSurfaceGrouped,
+        filterUnselectedFg = LightTextSecondary,
         shimmerBase = LightSurfaceElevated,
         shimmerHighlight = Color(0xFFF5F5FA),
         isDark = false,
@@ -196,10 +213,10 @@ val DarkColorScheme =
         surfaceContainerLowest = OledBackground,
         surfaceContainerLow = OledSurfaceGrouped,
         surfaceContainer = OledSurfaceGrouped,
-        surfaceContainerHigh = Color(0xFF1C1C1E),
+        surfaceContainerHigh = OledSurfaceElevated,
         surfaceContainerHighest = OledSurfaceElevated,
         outline = Color(0xFF3A3A3C),
-        outlineVariant = Color(0xFF2C2C2E),
+        outlineVariant = OledOutlineVariant,
         surfaceTint = Color.Transparent,
         error = IosRed,
         onError = Color.White,

@@ -24,20 +24,20 @@ enum class ThemeMode {
 
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.System,
-    val dynamicColor: Boolean = true,
+    val dynamicColor: Boolean = false,
 )
 
 @Serializable
 internal data class StoredSettings(
     @SerialName("theme_mode") val themeMode: ThemeMode = ThemeMode.System,
-    @SerialName("dynamic_color") val dynamicColor: Boolean = true,
+    @SerialName("dynamic_color") val dynamicColor: Boolean = false,
 )
 
 /**
  * Persists the theme preference (D-07) over DataStore, following the [ProfileStore] pattern.
  *
- * Only `theme_mode` and `dynamic_color` are stored — no credentials or other secrets. The defaults
- * match the Phase 4 behavior: follow the system theme and allow dynamic color.
+ * Only `theme_mode` and `dynamic_color` are stored — no credentials or other secrets. Defaults
+ * follow the system theme with Dynamic Color off so true OLED surfaces and iOS blue accent apply.
  */
 class SettingsStore
 private constructor(

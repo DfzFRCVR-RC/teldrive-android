@@ -173,10 +173,11 @@
     <string name="files_encrypted_badge">Encrypted</string>
     <string name="files_search_hint">Search files and folders</string>
     <string name="files_clear_search">Clear search</string>
-    <string name="files_search_options">Search scope and sort</string>
+    <string name="files_search_options">Search scope</string>
     <string name="files_search_scope_label">Search scope</string>
     <string name="files_search_scope_folder">This folder</string>
     <string name="files_search_scope_drive">Whole drive</string>
+    <string name="files_search_whole_drive">Search whole drive</string>
     <string name="files_sort_label">Sort</string>
     <string name="files_sort_order_label">Sort order</string>
     <string name="files_sort_current">%1$s: %2$s %3$s</string>

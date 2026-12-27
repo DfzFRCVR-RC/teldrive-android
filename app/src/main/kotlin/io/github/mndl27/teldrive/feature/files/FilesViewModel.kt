@@ -19,6 +19,7 @@ import io.github.mndl27.teldrive.data.model.FilePage
 import io.github.mndl27.teldrive.data.model.FolderQuery
 import io.github.mndl27.teldrive.data.model.SearchScope
 import io.github.mndl27.teldrive.data.model.SortField
+import io.github.mndl27.teldrive.data.model.sortDriveEntries
 import io.github.mndl27.teldrive.data.repository.FileRepository
 import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
 import io.github.mndl27.teldrive.data.repository.LegacyFileRepository
@@ -184,9 +185,10 @@ internal class FilesViewModel(
             }
     }
 
-    /** Changes whether a non-blank text search covers this folder or the whole drive. */
+    /** Changes whether a search or category filter covers this folder or the whole drive. */
     fun onSearchScopeChanged(scope: SearchScope) {
-        if (state.value.query.search.isBlank()) {
+        val query = state.value.query
+        if (query.search.isBlank() && query.categories.isEmpty()) {
             state.update { it.copy(query = it.query.copy(scope = scope)) }
             return
         }
@@ -531,7 +533,7 @@ internal class FilesViewModel(
             val merged =
                 if (append) (it.entries + page.entries).distinctBy(DriveEntry::id) else page.entries
             it.copy(
-                entries = merged,
+                entries = sortDriveEntries(merged, it.query.sortField, it.query.ascending),
                 isLoading = false,
                 isRefreshing = false,
                 isLoadingMore = false,

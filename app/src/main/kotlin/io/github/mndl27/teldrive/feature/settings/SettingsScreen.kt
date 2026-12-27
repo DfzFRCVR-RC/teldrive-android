@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -170,18 +173,20 @@ private fun SettingsContent(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = colors.background,
-        contentWindowInsets = WindowInsets.safeDrawing,
+        contentWindowInsets =
+            WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
     ) { insets ->
         Column(
-            modifier =
-                Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).imePadding(),
+            modifier = Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
                 modifier =
                     Modifier.widthIn(max = 560.dp)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding()
+                        .imePadding(),
             ) {
                 SettingsTopBackBar(onBack = onBack)
                 Text(
@@ -527,7 +532,11 @@ private fun ServerConnectionHeroCard(
                 }
             }
         }
-        OledInsetDivider(startIndent = 16.dp, endIndent = 16.dp)
+        OledInsetDivider(
+            startIndent = 16.dp,
+            endIndent = 16.dp,
+            color = colors.outlineVariant,
+        )
         FlowRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -559,7 +568,7 @@ private fun ServerConnectionHeroCard(
                         Modifier.heightIn(min = 30.dp)
                             .background(
                                 if (isBusy && !isVerifying) colors.surfaceElevated
-                                else colors.accentFill,
+                                else colors.accent,
                                 CircleShape,
                             )
                             .padding(horizontal = 14.dp, vertical = 5.dp),
@@ -639,8 +648,8 @@ private fun SettingsActionRow(
         Icon(
             painter = painterResource(R.drawable.ic_chevron_right),
             contentDescription = null,
-            tint = colors.textSecondary.copy(alpha = 0.75f),
-            modifier = Modifier.size(18.dp).clearAndSetSemantics {},
+            tint = colors.chevron,
+            modifier = Modifier.size(16.dp).clearAndSetSemantics {},
         )
     }
 }

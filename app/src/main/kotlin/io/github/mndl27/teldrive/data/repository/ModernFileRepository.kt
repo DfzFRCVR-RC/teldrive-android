@@ -69,10 +69,11 @@ class ModernFileRepository(
             val category =
                 if (query.isDefault || query.categories.isEmpty()) null
                 else query.categories.toCsvParams()
-            // A non-blank whole-drive search must not be narrowed to the open folder;
-            // sort/category-only queries retain the open-folder scope.
+            // Whole-drive search and category queries must not be narrowed to the open folder;
+            // sort-only queries retain the open-folder scope.
             val wholeDriveSearch =
-                query.search.isNotBlank() && query.scope == SearchScope.WholeDrive
+                (query.search.isNotBlank() || query.categories.isNotEmpty()) &&
+                    query.scope == SearchScope.WholeDrive
             val response =
                 api<FilesApi>(profileGeneration)
                     .listFiles(

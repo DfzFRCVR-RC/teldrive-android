@@ -203,6 +203,61 @@ class ModernFileRepositoryTest {
     }
 
     @Test
+    fun wholeDriveCategoryFilterUsesDriveScopeWithoutParentNarrowing() = runBlocking {
+        MockWebServer().use { server ->
+            val generation = saveServer(server)
+            val repository = repository()
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            val result =
+                repository.listFolder(
+                    "folder-id",
+                    null,
+                    query =
+                        FolderQuery(
+                            categories = setOf(DriveCategory.Image),
+                            scope = SearchScope.WholeDrive,
+                        ),
+                    profileGeneration = generation,
+                )
+            assertTrue(result is AuthResult.Success)
+
+            val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("drive", request.url.queryParameter("scope"))
+            assertEquals("image", request.url.queryParameter("category"))
+            assertNull(request.url.queryParameter("parentId"))
+            assertNull(request.url.queryParameter("search"))
+        }
+    }
+
+    @Test
+    fun thisFolderCategoryFilterKeepsFolderScopeAndParentId() = runBlocking {
+        MockWebServer().use { server ->
+            val generation = saveServer(server)
+            val repository = repository()
+
+            server.enqueue(MockResponse(body = PAGE1_BODY))
+            val result =
+                repository.listFolder(
+                    "folder-id",
+                    null,
+                    query =
+                        FolderQuery(
+                            categories = setOf(DriveCategory.Image),
+                            scope = SearchScope.ThisFolder,
+                        ),
+                    profileGeneration = generation,
+                )
+            assertTrue(result is AuthResult.Success)
+
+            val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("folder", request.url.queryParameter("scope"))
+            assertEquals("image", request.url.queryParameter("category"))
+            assertEquals("folder-id", request.url.queryParameter("parentId"))
+        }
+    }
+
+    @Test
     fun repeatsTheQueryOnLaterPages() = runBlocking {
         MockWebServer().use { server ->
             val generation = saveServer(server)

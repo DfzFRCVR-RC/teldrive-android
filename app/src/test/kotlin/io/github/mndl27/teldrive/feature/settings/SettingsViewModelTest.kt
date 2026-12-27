@@ -40,11 +40,11 @@ class SettingsViewModelTest {
         val dark = vm.awaitSettings { it.themeMode == ThemeMode.Dark }
         assertEquals(ThemeMode.Dark, dark.themeMode)
 
-        vm.setDynamicColor(false)
-        val updated = vm.awaitSettings { it == UserSettings(ThemeMode.Dark, dynamicColor = false) }
-        assertEquals(UserSettings(ThemeMode.Dark, dynamicColor = false), updated)
+        vm.setDynamicColor(true)
+        val updated = vm.awaitSettings { it == UserSettings(ThemeMode.Dark, dynamicColor = true) }
+        assertEquals(UserSettings(ThemeMode.Dark, dynamicColor = true), updated)
         assertEquals(
-            UserSettings(ThemeMode.Dark, dynamicColor = false),
+            UserSettings(ThemeMode.Dark, dynamicColor = true),
             withTimeout(5_000) { container.settingsStore.settings.first() },
         )
     }

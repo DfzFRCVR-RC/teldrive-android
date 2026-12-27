@@ -90,16 +90,57 @@ val TeldriveTextScale =
 
 internal val LocalTeldriveTypography = staticCompositionLocalOf { TeldriveTextScale }
 
-/** Material 3 typography backed by bundled [InterFontFamily] so M3 dialogs and inputs match. */
+/**
+ * Material 3 typography backed by bundled [InterFontFamily] across all 15 slots so M3 dialogs,
+ * menus, and inputs never fall back to OEM system fonts.
+ */
 val TeldriveTypography =
     Typography(
+        displayLarge =
+            TextStyle(
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 57.sp,
+                lineHeight = 64.sp,
+                letterSpacing = (-0.25).sp,
+            ),
+        displayMedium =
+            TextStyle(
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 45.sp,
+                lineHeight = 52.sp,
+            ),
+        displaySmall =
+            TextStyle(
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 36.sp,
+                lineHeight = 44.sp,
+            ),
         headlineLarge = TeldriveTextScale.largeTitle,
+        headlineMedium =
+            TextStyle(
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 28.sp,
+                lineHeight = 34.sp,
+                letterSpacing = (-0.3).sp,
+            ),
         headlineSmall =
             TextStyle(
                 fontFamily = InterFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 24.sp,
                 lineHeight = 30.sp,
+                letterSpacing = (-0.2).sp,
+            ),
+        titleLarge =
+            TextStyle(
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 22.sp,
+                lineHeight = 28.sp,
                 letterSpacing = (-0.2).sp,
             ),
         titleMedium = TeldriveTextScale.titleMedium,

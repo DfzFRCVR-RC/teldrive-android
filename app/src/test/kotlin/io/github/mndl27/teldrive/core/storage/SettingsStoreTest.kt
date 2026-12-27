@@ -19,7 +19,7 @@ class SettingsStoreTest {
     @get:Rule val temporary = TemporaryFolder()
 
     @Test
-    fun freshStoreReportsPhase4Defaults() {
+    fun freshStoreReportsOledDefaults() {
         runTest {
             val file = File(temporary.root, "settings.pb")
             val dispatchers = testDispatchers(StandardTestDispatcher(testScheduler))
@@ -27,7 +27,7 @@ class SettingsStoreTest {
             try {
                 val store = SettingsStore.create({ file }, Json, dispatchers, job)
                 assertEquals(
-                    UserSettings(themeMode = ThemeMode.System, dynamicColor = true),
+                    UserSettings(themeMode = ThemeMode.System, dynamicColor = false),
                     store.settings.first(),
                 )
             } finally {
@@ -44,9 +44,9 @@ class SettingsStoreTest {
             val firstJob = SupervisorJob()
             val first = SettingsStore.create({ file }, Json, dispatchers, firstJob)
             first.setThemeMode(ThemeMode.Dark)
-            first.setDynamicColor(false)
+            first.setDynamicColor(true)
             assertEquals(
-                UserSettings(themeMode = ThemeMode.Dark, dynamicColor = false),
+                UserSettings(themeMode = ThemeMode.Dark, dynamicColor = true),
                 first.settings.first(),
             )
             firstJob.cancelAndJoin()
@@ -55,7 +55,7 @@ class SettingsStoreTest {
             val reopened = SettingsStore(file, CoroutineScope(secondJob + dispatchers.io))
             try {
                 assertEquals(
-                    UserSettings(themeMode = ThemeMode.Dark, dynamicColor = false),
+                    UserSettings(themeMode = ThemeMode.Dark, dynamicColor = true),
                     reopened.settings.first(),
                 )
             } finally {
@@ -81,17 +81,17 @@ class SettingsStoreTest {
                 assertEquals(
                     listOf(
                         UserSettings(),
-                        UserSettings(themeMode = ThemeMode.Dark, dynamicColor = true),
+                        UserSettings(themeMode = ThemeMode.Dark, dynamicColor = false),
                     ),
                     emissions,
                 )
-                store.setDynamicColor(false)
+                store.setDynamicColor(true)
                 advanceUntilIdle()
                 assertEquals(
                     listOf(
                         UserSettings(),
-                        UserSettings(themeMode = ThemeMode.Dark, dynamicColor = true),
                         UserSettings(themeMode = ThemeMode.Dark, dynamicColor = false),
+                        UserSettings(themeMode = ThemeMode.Dark, dynamicColor = true),
                     ),
                     emissions,
                 )

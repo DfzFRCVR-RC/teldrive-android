@@ -316,6 +316,64 @@ class LegacyFileRepositoryTest {
         }
     }
 
+    @Test
+    fun wholeDriveCategoryFilterOmitsPathParentIdAndDeepSearch() = runBlocking {
+        MockWebServer().use { server ->
+            val generation = saveServer(server)
+            val repository = repository()
+            val query =
+                FolderQuery(
+                    categories = setOf(DriveCategory.Image),
+                    scope = SearchScope.WholeDrive,
+                )
+
+            server.enqueue(MockResponse(body = ROOT_BODY))
+            val rootResult = repository.listFolder(null, null, query, generation)
+            assertTrue(rootResult is AuthResult.Success)
+            val rootRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("find", rootRequest.url.queryParameter("operation"))
+            assertEquals(listOf("image"), rootRequest.url.queryParameterValues("category"))
+            assertNull(rootRequest.url.queryParameter("path"))
+            assertNull(rootRequest.url.queryParameter("parentId"))
+            assertNull(rootRequest.url.queryParameter("deepSearch"))
+            assertNull(rootRequest.url.queryParameter("query"))
+
+            server.enqueue(MockResponse(body = ROOT_BODY))
+            val nestedResult = repository.listFolder("folder-1", null, query, generation)
+            assertTrue(nestedResult is AuthResult.Success)
+            val nestedRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("find", nestedRequest.url.queryParameter("operation"))
+            assertEquals(listOf("image"), nestedRequest.url.queryParameterValues("category"))
+            assertNull(nestedRequest.url.queryParameter("path"))
+            assertNull(nestedRequest.url.queryParameter("parentId"))
+            assertNull(nestedRequest.url.queryParameter("deepSearch"))
+            assertNull(nestedRequest.url.queryParameter("query"))
+        }
+    }
+
+    @Test
+    fun thisFolderCategoryFilterAtRootUsesPathWithoutDeepSearch() = runBlocking {
+        MockWebServer().use { server ->
+            val generation = saveServer(server)
+            val repository = repository()
+            val query =
+                FolderQuery(
+                    categories = setOf(DriveCategory.Video),
+                    scope = SearchScope.ThisFolder,
+                )
+
+            server.enqueue(MockResponse(body = ROOT_BODY))
+            val result = repository.listFolder(null, null, query, generation)
+            assertTrue(result is AuthResult.Success)
+            val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            assertEquals("find", request.url.queryParameter("operation"))
+            assertEquals("/", request.url.queryParameter("path"))
+            assertEquals(listOf("video"), request.url.queryParameterValues("category"))
+            assertNull(request.url.queryParameter("parentId"))
+            assertNull(request.url.queryParameter("deepSearch"))
+        }
+    }
+
     private fun repository() =
         LegacyFileRepository(container::createAuthenticatedRetrofit, container.dispatchers)
 
