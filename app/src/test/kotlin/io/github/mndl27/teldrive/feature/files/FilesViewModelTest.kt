@@ -489,7 +489,7 @@ class FilesViewModelTest {
             server.enqueue(MockResponse(body = PAGE2_BODY))
             vm.loadMore()
             val paged = vm.awaitState { it.entries.size == 3 && it.endReached }
-            assertEquals(listOf("sorted-1", "file-2", "file-3"), paged.entries.map { e -> e.id })
+            assertEquals(listOf("file-3", "file-2", "sorted-1"), paged.entries.map { e -> e.id })
             val pageRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             assertEquals("size", pageRequest.url.queryParameter("sort"))
             assertEquals("desc", pageRequest.url.queryParameter("order"))
@@ -661,8 +661,9 @@ class FilesViewModelTest {
             vm.awaitState { it.query.categories == setOf(DriveCategory.Image) }
             val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             assertEquals("find", request.url.queryParameter("operation"))
-            assertEquals("/", request.url.queryParameter("path"))
+            assertNull(request.url.queryParameter("path"))
             assertNull(request.url.queryParameter("parentId"))
+            assertNull(request.url.queryParameter("deepSearch"))
             // The Legacy API repeats the `category` key instead of joining the values.
             assertEquals(listOf("image"), request.url.queryParameterValues("category"))
         }
