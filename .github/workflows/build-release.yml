@@ -99,7 +99,7 @@ jobs:
           set -euo pipefail
           ./gradlew :app:assembleRelease --no-daemon --stacktrace \
             "-PversionCode=$((GITHUB_RUN_NUMBER + 1))" \
-            "-PversionName=1.0.4-zh"
+            "-PversionName=1.0.5-zh"
 
       - name: Align and sign the release APK
         id: sign
@@ -123,7 +123,7 @@ jobs:
           KEY_PASS="$(tr -d '\r\n' < "$keydir/key-password.txt")"
           ALIAS_NAME="$(tr -d '\r\n' < "$keydir/alias.txt")"
           export KS_PASS KEY_PASS ALIAS_NAME
-          out="dist/teldrive-android-1.0.4-zh-release.apk"
+          out="dist/teldrive-android-1.0.5-zh-release.apk"
           "$build_tools/apksigner" sign \
             --ks "$KEYSTORE_FILE" \
             --ks-key-alias "$ALIAS_NAME" \
@@ -150,13 +150,13 @@ jobs:
           APK_PATH: ${{ steps.sign.outputs.apk }}
         run: |
           set -euo pipefail
-          tag="v1.0.4-zh"
+          tag="v1.0.5-zh"
           notes="$RUNNER_TEMP/release-notes.md"
           {
-            echo "## Teldrive Android 简体中文正式版 v1.0.4-zh"
+            echo "## Teldrive Android 简体中文正式版 v1.0.5-zh"
             echo ""
             echo "- 应用包名（applicationId）改为 \`miao.teldrive.wu\`，可与旧版并存安装"
-            echo "- 全新主启动图标：从截图中心人物裁剪的圆形图标，圆外区域真正透明（alpha=0）"
+            echo "- 启动图标：改用圆形透明 PNG（取消 adaptive icon，桌面直接读取带 alpha 的圆形图标），圆外不再出现黑色底"
             echo "- 配色更新：天蓝 + 浅蓝为主色，橙/粉/绿/紫小面积点缀，去除深蓝与动态取色"
             echo "- 首页顶部菜单锚定在按钮下方、背景半透明；顶部管排序/刷新/上传，底部只管搜索范围，不再重复"
             echo "- 新增：多选上传到当前目录（带进度与结果提示）、上传队列面板"
@@ -180,7 +180,7 @@ jobs:
             gh release upload "$tag" "$APK_PATH" --clobber
             gh release edit "$tag" --notes-file "$notes"
           else
-            gh release create "$tag" "$APK_PATH" --title "Teldrive Android 简体中文版 v1.0.4-zh" --notes-file "$notes" --target "$GITHUB_SHA"
+            gh release create "$tag" "$APK_PATH" --title "Teldrive Android 简体中文版 v1.0.5-zh" --notes-file "$notes" --target "$GITHUB_SHA"
           fi
 
       - name: Upload APK artifact
