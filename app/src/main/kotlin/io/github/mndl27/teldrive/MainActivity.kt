@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
             TeldriveTheme(
                 darkTheme = darkTheme,
                 dynamicColor = settings.dynamicColor,
+                followSystemFont = settings.followSystemFont,
             ) {
                 TeldriveNavHost(container)
             }

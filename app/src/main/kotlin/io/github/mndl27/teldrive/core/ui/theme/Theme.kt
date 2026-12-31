@@ -16,6 +16,9 @@ import androidx.compose.ui.platform.LocalContext
  *
  * When [dynamicColor] is enabled on Android 12+, OLED / Grouped surface hierarchy stays intact
  * while primary accent highlights adapt to the system wallpaper accent.
+ *
+ * When [followSystemFont] is enabled the whole Compose tree renders with the device's system font
+ * (`SystemTeldriveTypography`); otherwise the bundled Inter / JetBrains Mono faces are used.
  */
 object TeldriveTheme {
     val colors: TeldriveColors
@@ -29,6 +32,7 @@ object TeldriveTheme {
 fun TeldriveTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
+    followSystemFont: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val baseColors = if (darkTheme) OledTeldriveColors else LightTeldriveColors
@@ -58,10 +62,13 @@ fun TeldriveTheme(
             baseScheme to baseColors
         }
 
+    val textScale = if (followSystemFont) SystemTeldriveTextScale else TeldriveTextScale
+    val typography = if (followSystemFont) SystemTeldriveTypography else TeldriveTypography
+
     CompositionLocalProvider(
         LocalTeldriveColors provides teldriveColors,
-        LocalTeldriveTypography provides TeldriveTextScale,
+        LocalTeldriveTypography provides textScale,
     ) {
-        MaterialTheme(colorScheme = colorScheme, typography = TeldriveTypography, content = content)
+        MaterialTheme(colorScheme = colorScheme, typography = typography, content = content)
     }
 }

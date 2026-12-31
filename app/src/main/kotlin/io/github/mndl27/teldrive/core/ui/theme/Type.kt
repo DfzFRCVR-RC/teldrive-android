@@ -28,6 +28,12 @@ val JetBrainsMonoFontFamily =
         Font(R.font.jetbrains_mono_medium, FontWeight.Medium),
     )
 
+/**
+ * Platform font of the device: whatever typeface the system font setting selects. Every text role
+ * uses it when the "follow system font" setting is enabled, in place of the bundled faces above.
+ */
+val SystemFontFamily: FontFamily = FontFamily.Default
+
 /** Semantic iOS-OLED typography scale matching Section 3.1 of the design spec. */
 @Immutable
 data class TeldriveTextStyles(
@@ -39,11 +45,11 @@ data class TeldriveTextStyles(
     val monoMeta: TextStyle,
 )
 
-val TeldriveTextScale =
+private fun teldriveTextStyles(displayFont: FontFamily, monoFont: FontFamily): TeldriveTextStyles =
     TeldriveTextStyles(
         largeTitle =
             TextStyle(
-                fontFamily = InterFontFamily,
+                fontFamily = displayFont,
                 fontWeight = FontWeight.Bold,
                 fontSize = 32.sp,
                 lineHeight = 38.sp,
@@ -51,7 +57,7 @@ val TeldriveTextScale =
             ),
         titleMedium =
             TextStyle(
-                fontFamily = InterFontFamily,
+                fontFamily = displayFont,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 17.sp,
                 lineHeight = 22.sp,
@@ -59,21 +65,21 @@ val TeldriveTextScale =
             ),
         bodyPrimary =
             TextStyle(
-                fontFamily = InterFontFamily,
+                fontFamily = displayFont,
                 fontWeight = FontWeight.Medium,
                 fontSize = 16.sp,
                 lineHeight = 21.sp,
             ),
         bodySecondary =
             TextStyle(
-                fontFamily = InterFontFamily,
+                fontFamily = displayFont,
                 fontWeight = FontWeight.Normal,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
             ),
         sectionHeader =
             TextStyle(
-                fontFamily = InterFontFamily,
+                fontFamily = displayFont,
                 fontWeight = FontWeight.Medium,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
@@ -81,57 +87,71 @@ val TeldriveTextScale =
             ),
         monoMeta =
             TextStyle(
-                fontFamily = JetBrainsMonoFontFamily,
+                fontFamily = monoFont,
                 fontWeight = FontWeight.Normal,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
             ),
     )
 
+/** The app's own scale, backed by the bundled Inter and JetBrains Mono faces. */
+val TeldriveTextScale: TeldriveTextStyles =
+    teldriveTextStyles(InterFontFamily, JetBrainsMonoFontFamily)
+
+/** System-font scale: every role follows the device font instead of the bundled faces. */
+val SystemTeldriveTextScale: TeldriveTextStyles =
+    teldriveTextStyles(SystemFontFamily, SystemFontFamily)
+
 internal val LocalTeldriveTypography = staticCompositionLocalOf { TeldriveTextScale }
 
-/** Material 3 typography backed by bundled [InterFontFamily] so M3 dialogs and inputs match. */
-val TeldriveTypography =
+private fun teldriveTypography(scale: TeldriveTextStyles, displayFont: FontFamily): Typography =
     Typography(
-        headlineLarge = TeldriveTextScale.largeTitle,
+        headlineLarge = scale.largeTitle,
         headlineSmall =
             TextStyle(
-                fontFamily = InterFontFamily,
+                fontFamily = displayFont,
                 fontWeight = FontWeight.Bold,
                 fontSize = 24.sp,
                 lineHeight = 30.sp,
                 letterSpacing = (-0.2).sp,
             ),
-        titleMedium = TeldriveTextScale.titleMedium,
+        titleMedium = scale.titleMedium,
         titleSmall =
             TextStyle(
-                fontFamily = InterFontFamily,
+                fontFamily = displayFont,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp,
                 lineHeight = 20.sp,
             ),
-        bodyLarge = TeldriveTextScale.bodyPrimary,
+        bodyLarge = scale.bodyPrimary,
         bodyMedium =
             TextStyle(
-                fontFamily = InterFontFamily,
+                fontFamily = displayFont,
                 fontWeight = FontWeight.Normal,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
             ),
-        bodySmall = TeldriveTextScale.bodySecondary,
+        bodySmall = scale.bodySecondary,
         labelLarge =
             TextStyle(
-                fontFamily = InterFontFamily,
+                fontFamily = displayFont,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
             ),
         labelMedium =
             TextStyle(
-                fontFamily = InterFontFamily,
+                fontFamily = displayFont,
                 fontWeight = FontWeight.Medium,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
             ),
-        labelSmall = TeldriveTextScale.sectionHeader,
+        labelSmall = scale.sectionHeader,
     )
+
+/** Material 3 typography backed by bundled [InterFontFamily] so M3 dialogs and inputs match. */
+val TeldriveTypography: Typography = teldriveTypography(TeldriveTextScale, InterFontFamily)
+
+/** Material 3 typography backed by [SystemFontFamily] so M3 dialogs and inputs follow the system. */
+val SystemTeldriveTypography: Typography =
+    teldriveTypography(SystemTeldriveTextScale, SystemFontFamily)

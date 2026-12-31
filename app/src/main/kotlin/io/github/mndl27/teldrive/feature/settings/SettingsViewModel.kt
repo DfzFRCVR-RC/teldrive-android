@@ -104,6 +104,16 @@ internal class SettingsViewModel(
         }
     }
 
+    fun setFollowSystemFont(enabled: Boolean) {
+        viewModelScope.launch(dispatchers.main) {
+            try {
+                settingsStore.setFollowSystemFont(enabled)
+            } catch (_: IOException) {
+                state.update { it.copy(feedback = SettingsSessionFeedback.StorageFailed) }
+            }
+        }
+    }
+
     fun verifySession() {
         if (state.value.isBusy || state.value.activeDialog != null) return
         val snapshot = sessionManager.requestSnapshot()?.takeIf { it.profile == profile } ?: return

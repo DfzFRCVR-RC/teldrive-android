@@ -25,19 +25,22 @@ enum class ThemeMode {
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.System,
     val dynamicColor: Boolean = true,
+    val followSystemFont: Boolean = true,
 )
 
 @Serializable
 internal data class StoredSettings(
     @SerialName("theme_mode") val themeMode: ThemeMode = ThemeMode.System,
     @SerialName("dynamic_color") val dynamicColor: Boolean = true,
+    @SerialName("follow_system_font") val followSystemFont: Boolean = true,
 )
 
 /**
  * Persists the theme preference (D-07) over DataStore, following the [ProfileStore] pattern.
  *
- * Only `theme_mode` and `dynamic_color` are stored — no credentials or other secrets. The defaults
- * match the Phase 4 behavior: follow the system theme and allow dynamic color.
+ * Only `theme_mode`, `dynamic_color` and `follow_system_font` are stored — no credentials or other
+ * secrets. The defaults match the Phase 4 behavior: follow the system theme, allow dynamic color
+ * and follow the system font.
  */
 class SettingsStore
 private constructor(
@@ -50,7 +53,11 @@ private constructor(
 
     val settings: Flow<UserSettings> =
         dataStore.data.map {
-            UserSettings(themeMode = it.themeMode, dynamicColor = it.dynamicColor)
+            UserSettings(
+                themeMode = it.themeMode,
+                dynamicColor = it.dynamicColor,
+                followSystemFont = it.followSystemFont,
+            )
         }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -59,6 +66,10 @@ private constructor(
 
     suspend fun setDynamicColor(enabled: Boolean) {
         dataStore.updateData { it.copy(dynamicColor = enabled) }
+    }
+
+    suspend fun setFollowSystemFont(enabled: Boolean) {
+        dataStore.updateData { it.copy(followSystemFont = enabled) }
     }
 
     companion object {
