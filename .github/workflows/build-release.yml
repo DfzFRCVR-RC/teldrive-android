@@ -145,6 +145,58 @@ jobs:
           apk="$(ls dist/*.apk | head -n 1)"
           "$build_tools/aapt" dump badging "$apk" | grep -E '^(package|application-label|sdkVersion|targetSdkVersion):' || true
 
+      - name: Verify transparent icons inside the APK
+        run: |
+          set -euo pipefail
+          apk="$(ls dist/*.apk | head -n 1)"
+          python3 - "$apk" <<'PYEOF'
+          import sys, zipfile, zlib, struct
+          apk = sys.argv[1]
+          z = zipfile.ZipFile(apk)
+          names = z.namelist()
+          bad = [n for n in names if 'anydpi' in n or 'ic_launcher_foreground' in n or 'ic_launcher_background' in n]
+          if bad:
+              raise SystemExit('residual adaptive-icon resources: %r' % bad)
+          def decode_png(data):
+              assert data[:8] == b'\x89PNG\r\n\x1a\n'
+              pos = 8; idat = b''; w = h = None
+              while pos < len(data):
+                  ln, typ = struct.unpack('>I4s', data[pos:pos+8]); body = data[pos+8:pos+8+ln]; pos += 12 + ln
+                  if typ == b'IHDR':
+                      w, h, depth, ctype, _, _, interlace = struct.unpack('>IIBBBBB', body)
+                  elif typ == b'IDAT': idat += body
+                  elif typ == b'IEND': break
+              assert depth == 8 and interlace == 0 and ctype in (2, 6), (depth, ctype, interlace)
+              bpp = 4 if ctype == 6 else 3
+              raw = zlib.decompress(idat); stride = w * bpp; rows = []; prev = bytearray(stride); p = 0
+              for _ in range(h):
+                  f = raw[p]; line = bytearray(raw[p+1:p+1+stride]); p += 1 + stride
+                  for i in range(stride):
+                      a = line[i-bpp] if i >= bpp else 0; b = prev[i]; c = prev[i-bpp] if i >= bpp else 0
+                      if f == 1: line[i] = (line[i] + a) & 255
+                      elif f == 2: line[i] = (line[i] + b) & 255
+                      elif f == 3: line[i] = (line[i] + ((a + b) >> 1)) & 255
+                      elif f == 4:
+                          pa = abs(b - c); pb = abs(a - c); pc = abs(a + b - 2*c)
+                          pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                          line[i] = (line[i] + pr) & 255
+                  rows.append(line); prev = line
+              return w, h, bpp, rows
+          icons = sorted(n for n in names if n.startswith('res/') and 'ic_launcher' in n and n.endswith('.png'))
+          if len(icons) < 10:
+              raise SystemExit('expected >=10 launcher pngs, got %r' % icons)
+          for n in icons:
+              w, h, bpp, rows = decode_png(z.read(n))
+              def alpha(x, y): return rows[y][x*bpp+3] if bpp == 4 else 255
+              corners = [alpha(0, 0), alpha(w-1, 0), alpha(0, h-1), alpha(w-1, h-1)]
+              outside = sum(1 for y in range(h) for x in range(w) if ((x+0.5-w/2)**2 + (y+0.5-h/2)**2) ** 0.5 >= w/2 and alpha(x, y) != 0)
+              trans = sum(1 for y in range(h) for x in range(w) if alpha(x, y) == 0)
+              print(f'{n}: {w}x{h} corners={corners} outside_nonzero={outside} transparent={trans*100/(w*h):.1f}%')
+              if bpp != 4 or any(corners) or outside or trans * 100 / (w*h) < 15:
+                  raise SystemExit('icon is not transparent: ' + n)
+          print('OK: no adaptive icon, all launcher icons have alpha=0 outside the circle')
+          PYEOF
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
