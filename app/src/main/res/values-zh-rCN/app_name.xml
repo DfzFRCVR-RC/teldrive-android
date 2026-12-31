@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 品牌名不翻译；单独放一个文件，让中文资源也声明 app_name，避免 lint 的 MissingTranslation 报错 -->
+    <string name="app_name">Teldrive</string>
+</resources>

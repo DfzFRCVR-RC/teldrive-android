@@ -1,0 +1,151 @@
+name: Build Signed Release APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - feat/zh-cn-translation
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Assemble and sign release APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '17'
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Set up the Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: ''
+
+      - name: Install the pinned Android platform and build tools
+        run: sdkmanager "platforms;android-37.1" "build-tools;36.0.0"
+
+      - name: Assemble the release APK
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace \
+            "-PversionCode=$((GITHUB_RUN_NUMBER + 1))"
+
+      - name: Sign (or keep unsigned if secrets are missing)
+        id: sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          unsigned="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ ! -s "$unsigned" ]; then
+            echo "::error::Release APK was not produced at $unsigned"
+            find app/build/outputs -name '*.apk' -print || true
+            exit 1
+          fi
+
+          rm -rf dist
+          mkdir -p dist
+          aligned="dist/aligned-unsigned.apk"
+          "$build_tools/zipalign" -f -p 4 "$unsigned" "$aligned"
+
+          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ]; then
+            alias_name="${KEY_ALIAS:-teldrive}"
+            key_password="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            umask 077
+            key_dir="$(mktemp -d "$RUNNER_TEMP/teldrive-signing.XXXXXXXX")"
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$key_dir/teldrive-release.p12"
+            out="dist/teldrive-android-release-signed.apk"
+            TELDRIVE_KEY_PASSWORD="$key_password" "$build_tools/apksigner" sign \
+              --ks "$key_dir/teldrive-release.p12" \
+              --ks-key-alias "$alias_name" \
+              --ks-pass env:KEYSTORE_PASSWORD \
+              --key-pass env:TELDRIVE_KEY_PASSWORD \
+              --v4-signing-enabled false \
+              --out "$out" "$aligned"
+            rm -rf "$key_dir" "$aligned"
+            "$build_tools/apksigner" verify --verbose --print-certs "$out" | tee dist/signing-info.txt
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            mv "$aligned" dist/teldrive-android-release-unsigned-diagnostic.apk
+            echo "::warning::KEYSTORE_BASE64 and KEYSTORE_PASSWORD secrets are not configured; this run produced an UNSIGNED diagnostic APK that cannot be installed."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          sha256sum dist/*.apk | tee dist/SHA256SUMS.txt
+
+      - name: Read APK metadata
+        run: |
+          set -euo pipefail
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk="$(ls dist/*.apk | head -n 1)"
+          "$build_tools/aapt" dump badging "$apk" | grep -E '^(package|application-label|sdkVersion|targetSdkVersion):' || true
+
+      - name: Write build summary
+        env:
+          SIGNED: ${{ steps.sign.outputs.signed }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Teldrive Android 正式包构建结果"
+            echo ""
+            echo "- 分支：$GITHUB_REF_NAME"
+            echo "- 提交：$GITHUB_SHA"
+            echo "- 运行编号：$GITHUB_RUN_NUMBER"
+            if [ "$SIGNED" = "true" ]; then
+              echo "- 签名：已用 Secrets 里的固定 release 密钥签名（apksigner）"
+            else
+              echo "- 签名：未配置签名（Secrets 缺失），本次为 unsigned 诊断包，不能安装"
+            fi
+            echo "- SHA-256："
+            echo '```text'
+            cat dist/SHA256SUMS.txt
+            echo '```'
+            echo ""
+            echo "请到本次运行的页面最下方 **Artifacts** 区域下载 teldrive-android-release-apk："
+            echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify release signature details
+        if: steps.sign.outputs.signed == 'true'
+        run: |
+          set -euo pipefail
+          cat dist/signing-info.txt
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: teldrive-android-release-apk
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload reports on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-build-reports
+          path: |
+            app/build/reports/
+            app/build/outputs/logs/
+          if-no-files-found: warn
