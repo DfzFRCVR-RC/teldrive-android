@@ -3,6 +3,7 @@ package io.github.mndl27.teldrive
 import android.app.Application
 import android.os.StrictMode
 import io.github.mndl27.teldrive.di.AppContainer
+import miao.teldrive.wu.BuildConfig
 import io.github.mndl27.teldrive.di.DefaultAppContainer
 
 /**

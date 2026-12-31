@@ -99,7 +99,7 @@ jobs:
           set -euo pipefail
           ./gradlew :app:assembleRelease --no-daemon --stacktrace \
             "-PversionCode=$((GITHUB_RUN_NUMBER + 1))" \
-            "-PversionName=1.0.1-zh"
+            "-PversionName=1.0.4-zh"
 
       - name: Align and sign the release APK
         id: sign
@@ -123,7 +123,7 @@ jobs:
           KEY_PASS="$(tr -d '\r\n' < "$keydir/key-password.txt")"
           ALIAS_NAME="$(tr -d '\r\n' < "$keydir/alias.txt")"
           export KS_PASS KEY_PASS ALIAS_NAME
-          out="dist/teldrive-android-1.0.1-zh-release.apk"
+          out="dist/teldrive-android-1.0.4-zh-release.apk"
           "$build_tools/apksigner" sign \
             --ks "$KEYSTORE_FILE" \
             --ks-key-alias "$ALIAS_NAME" \
@@ -150,13 +150,19 @@ jobs:
           APK_PATH: ${{ steps.sign.outputs.apk }}
         run: |
           set -euo pipefail
-          tag="v1.0.1-zh"
+          tag="v1.0.4-zh"
           notes="$RUNNER_TEMP/release-notes.md"
           {
-            echo "## Teldrive Android 简体中文正式版 v1.0.1-zh"
+            echo "## Teldrive Android 简体中文正式版 v1.0.4-zh"
             echo ""
-            echo "- 简体中文界面翻译（values-zh-rCN，232 条文案）"
-            echo "- 新增设置项「跟随系统字体」（外观分组，默认开启）：开启时全局文字跟随系统字体，关闭则恢复内置 Inter / JetBrains Mono 字体（即 1.0.0-zh 的样式）"
+            echo "- 应用包名（applicationId）改为 \`miao.teldrive.wu\`，可与旧版并存安装"
+            echo "- 全新主启动图标：从截图中心人物裁剪的圆形图标，圆外区域真正透明（alpha=0）"
+            echo "- 配色更新：天蓝 + 浅蓝为主色，橙/粉/绿/紫小面积点缀，去除深蓝与动态取色"
+            echo "- 首页顶部菜单锚定在按钮下方、背景半透明；顶部管排序/刷新/上传，底部只管搜索范围，不再重复"
+            echo "- 新增：多选上传到当前目录（带进度与结果提示）、上传队列面板"
+            echo "- 新增：长按文件/文件夹可重命名、移动到其他目录、删除（移入服务器回收站，带确认）"
+            echo "- 新增：远程上传（填写直链由服务器后台拉取），可查看并刷新任务状态"
+            echo "- 简体中文界面翻译（values-zh-rCN）与设置项「跟随系统字体」沿用自 1.0.1-zh"
             echo "- 来源提交：\`$GITHUB_SHA\`（分支 \`$GITHUB_REF_NAME\`）"
             echo "- 已用固定 release 密钥签名（RSA 4096，别名 teldrive，有效期至约 2054-05-18）"
             echo ""
@@ -174,7 +180,7 @@ jobs:
             gh release upload "$tag" "$APK_PATH" --clobber
             gh release edit "$tag" --notes-file "$notes"
           else
-            gh release create "$tag" "$APK_PATH" --title "Teldrive Android 简体中文版 v1.0.1-zh" --notes-file "$notes" --target "$GITHUB_SHA"
+            gh release create "$tag" "$APK_PATH" --title "Teldrive Android 简体中文版 v1.0.4-zh" --notes-file "$notes" --target "$GITHUB_SHA"
           fi
 
       - name: Upload APK artifact

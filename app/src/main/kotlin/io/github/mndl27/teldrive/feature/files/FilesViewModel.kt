@@ -1,6 +1,9 @@
 package io.github.mndl27.teldrive.feature.files
 
+import android.content.ContentResolver
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mndl27.teldrive.core.dispatchers.DispatcherProvider
@@ -24,7 +27,9 @@ import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
 import io.github.mndl27.teldrive.data.repository.LegacyFileRepository
 import io.github.mndl27.teldrive.data.repository.ModernAuthRepository
 import io.github.mndl27.teldrive.data.repository.ModernFileRepository
+import io.github.mndl27.teldrive.data.repository.ModernMutationRepository
 import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -82,6 +87,73 @@ internal sealed interface DownloadUiState {
     ) : DownloadUiState
 }
 
+internal enum class UploadItemStatus {
+    Queued,
+    Uploading,
+    Done,
+    Failed,
+}
+
+/** One file in the local upload queue; [bytesSent] covers the parts the server accepted so far. */
+internal data class UploadItemUi(
+    val id: String,
+    val name: String,
+    val bytesSent: Long = 0L,
+    val totalBytes: Long? = null,
+    val status: UploadItemStatus = UploadItemStatus.Queued,
+    val uri: Uri? = null,
+    val parentId: String? = null,
+)
+
+/** Status of one server-side URL import job (`POST /v1/uploads/imports`). */
+internal data class RemoteJobUi(
+    val id: String,
+    val status: String,
+    val message: String? = null,
+    val isRefreshing: Boolean = false,
+)
+
+internal enum class FolderPickerMode {
+    MoveTarget,
+    ImportDestination,
+}
+
+/** A minimal folder browser used to pick a move target or a remote-upload destination. */
+internal data class FolderPickerUi(
+    val mode: FolderPickerMode,
+    val entryId: String? = null,
+    val entryName: String? = null,
+    val breadcrumbs: List<FolderRef> = listOf(FolderRef(id = null, name = "")),
+    val folders: List<DriveEntry> = emptyList(),
+    val isLoading: Boolean = false,
+    val loadFailed: Boolean = false,
+)
+
+/** A folder chosen as the destination of a remote upload (`id == null` means the drive root). */
+internal data class RemoteTarget(
+    val folderId: String?,
+    val label: String,
+)
+
+/** One-shot operation outcome the screen turns into a transient notice. */
+internal sealed interface FilesNotice {
+    data class UploadFinished(val succeeded: Int, val failed: Int) : FilesNotice
+
+    data class Renamed(val name: String) : FilesNotice
+
+    data class Moved(val name: String) : FilesNotice
+
+    data class Deleted(val name: String) : FilesNotice
+
+    data class RemoteQueued(val jobId: String) : FilesNotice
+
+    data object ActionFailed : FilesNotice
+
+    data object LegacyUnsupported : FilesNotice
+
+    data object UploadUnavailable : FilesNotice
+}
+
 internal data class FilesUiState(
     val breadcrumbs: List<FolderRef> = listOf(FolderRef(id = null, name = "")),
     val entries: List<DriveEntry> = emptyList(),
@@ -97,6 +169,12 @@ internal data class FilesUiState(
     val activeDialog: FilesConfirmationDialog? = null,
     val feedback: FilesSessionFeedback? = null,
     val query: FolderQuery = FolderQuery(),
+    val uploads: List<UploadItemUi> = emptyList(),
+    val uploadsSheetOpen: Boolean = false,
+    val remoteJob: RemoteJobUi? = null,
+    val remoteTarget: RemoteTarget? = null,
+    val picker: FolderPickerUi? = null,
+    val notice: FilesNotice? = null,
 ) {
     val isBusy: Boolean
         get() = isCheckingSession || isSigningOut
@@ -122,6 +200,8 @@ internal class FilesViewModel(
     private val dispatchers: DispatcherProvider,
     private val hasLegacyStoragePermission: () -> Boolean = { true },
     private val isLegacyStorageDevice: () -> Boolean = { Build.VERSION.SDK_INT < 29 },
+    private val mutationRepository: ModernMutationRepository? = null,
+    private val contentResolver: ContentResolver? = null,
 ) : ViewModel() {
     private val state = MutableStateFlow(FilesUiState())
     val uiState = state.asStateFlow()
@@ -142,6 +222,8 @@ internal class FilesViewModel(
     private var queryGeneration = 0
     private var downloadJob: Job? = null
     private var searchDebounceJob: Job? = null
+    private var uploadJob: Job? = null
+    private var pickerGeneration = 0
 
     /** Begins browsing (idempotent; the screen calls this once per composition entry). */
     fun start() {
@@ -635,16 +717,464 @@ internal class FilesViewModel(
         }
     }
 
+    // ── Upload / management / remote import (Modern servers only) ────────────────────────
+
+    private fun requireModernRepository(): ModernMutationRepository? {
+        val repo = mutationRepository
+        if (profile.apiFamily != ServerApiFamily.Modern) {
+            state.update { it.copy(notice = FilesNotice.LegacyUnsupported) }
+            return null
+        }
+        if (repo == null) {
+            state.update { it.copy(notice = FilesNotice.UploadUnavailable) }
+            return null
+        }
+        return repo
+    }
+
+    fun consumeNotice() {
+        state.update { it.copy(notice = null) }
+    }
+
+    fun dismissUploadsSheet() {
+        state.update { it.copy(uploadsSheetOpen = false) }
+    }
+
+    fun reopenUploadsSheet() {
+        if (state.value.uploads.isNotEmpty()) state.update { it.copy(uploadsSheetOpen = true) }
+    }
+
+    /** Drops finished queue rows; anything still queued or uploading keeps running. */
+    fun clearFinishedUploads() {
+        state.update { current ->
+            val remaining =
+                current.uploads.filter {
+                    it.status == UploadItemStatus.Queued || it.status == UploadItemStatus.Uploading
+                }
+            current.copy(uploads = remaining, uploadsSheetOpen = remaining.isNotEmpty())
+        }
+    }
+
+    /** Queues the documents picked through the system file picker for upload to the open folder. */
+    fun enqueueUploads(uris: List<Uri>) {
+        val resolver = contentResolver
+        if (uris.isEmpty() || resolver == null) {
+            state.update { it.copy(notice = FilesNotice.UploadUnavailable) }
+            return
+        }
+        if (requireModernRepository() == null) return
+        val parentId = state.value.breadcrumbs.lastOrNull()?.id
+        val items =
+            uris.map { uri ->
+                val (displayName, size) = queryDocument(resolver, uri)
+                UploadItemUi(
+                    id = UUID.randomUUID().toString(),
+                    name = displayName?.takeIf { it.isNotBlank() }
+                        ?: uri.lastPathSegment?.takeIf { it.isNotBlank() }
+                        ?: "file",
+                    totalBytes = size,
+                    uri = uri,
+                    parentId = parentId,
+                )
+            }
+        state.update { it.copy(uploads = it.uploads + items, uploadsSheetOpen = true) }
+        ensureUploadWorker()
+    }
+
+    private fun ensureUploadWorker() {
+        if (uploadJob?.isActive == true) return
+        uploadJob =
+            viewModelScope.launch(dispatchers.main) {
+                while (true) {
+                    val next =
+                        state.value.uploads.firstOrNull { it.status == UploadItemStatus.Queued }
+                            ?: break
+                    uploadOne(next)
+                }
+                val finished = state.value.uploads
+                val succeeded = finished.count { it.status == UploadItemStatus.Done }
+                val failed = finished.count { it.status == UploadItemStatus.Failed }
+                if (succeeded + failed > 0) {
+                    state.update { it.copy(notice = FilesNotice.UploadFinished(succeeded, failed)) }
+                    refresh()
+                }
+            }
+    }
+
+    private suspend fun uploadOne(item: UploadItemUi) {
+        val repo = mutationRepository ?: return markUploadFailed(item.id)
+        val resolver = contentResolver ?: return markUploadFailed(item.id)
+        val uri = item.uri ?: return markUploadFailed(item.id)
+        val snapshot =
+            sessionManager.requestSnapshot()?.takeIf { it.profile == profile }
+                ?: return markUploadFailed(item.id)
+        val profileGeneration = snapshot.profileGeneration
+        updateUpload(item.id) { it.copy(status = UploadItemStatus.Uploading) }
+        val created =
+            repo.createUpload(
+                parentId = item.parentId,
+                name = item.name,
+                sizeBytes = item.totalBytes ?: -1L,
+                mimeType = resolver.getType(uri),
+                profileGeneration = profileGeneration,
+            )
+        val session =
+            (created as? AuthResult.Success)?.value ?: return markUploadFailed(item.id)
+        val partSize = session.partSizeBytes
+        if (partSize <= 0L || partSize > MAX_PART_BYTES) return markUploadFailed(item.id)
+        val buffer = ByteArray(partSize.toInt())
+        var sent = 0L
+        val stream =
+            try {
+                resolver.openInputStream(uri)
+            } catch (_: IOException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            } ?: return markUploadFailed(item.id)
+        val uploaded =
+            stream.use { input ->
+                var partNo = 1
+                while (true) {
+                    val read = readFully(input, buffer)
+                    if (read <= 0) break
+                    val body = if (read == buffer.size) buffer else buffer.copyOf(read)
+                    val part =
+                        repo.uploadPart(session.id, partNo, body, profileGeneration)
+                    if (part is AuthResult.Failure) return@use false
+                    sent += read
+                    updateUpload(item.id) { it.copy(bytesSent = sent) }
+                    partNo++
+                }
+                true
+            }
+        if (!uploaded) return markUploadFailed(item.id)
+        val completed = repo.completeUpload(session.id, profileGeneration)
+        if (completed is AuthResult.Failure) return markUploadFailed(item.id)
+        updateUpload(item.id) {
+            it.copy(status = UploadItemStatus.Done, bytesSent = it.totalBytes ?: sent)
+        }
+    }
+
+    private fun markUploadFailed(id: String) {
+        updateUpload(id) { it.copy(status = UploadItemStatus.Failed) }
+    }
+
+    private fun updateUpload(id: String, transform: (UploadItemUi) -> UploadItemUi) {
+        state.update { current ->
+            current.copy(
+                uploads = current.uploads.map { if (it.id == id) transform(it) else it },
+            )
+        }
+    }
+
+    private fun readFully(input: java.io.InputStream, buffer: ByteArray): Int {
+        var offset = 0
+        while (offset < buffer.size) {
+            val read = input.read(buffer, offset, buffer.size - offset)
+            if (read < 0) break
+            offset += read
+        }
+        return offset
+    }
+
+    private fun queryDocument(resolver: ContentResolver, uri: Uri): Pair<String?, Long?> {
+        var name: String? = null
+        var size: Long? = null
+        try {
+            resolver
+                .query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                    null,
+                    null,
+                    null,
+                )
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (nameIndex >= 0 && !cursor.isNull(nameIndex)) {
+                            name = cursor.getString(nameIndex)
+                        }
+                        val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
+                            size = cursor.getLong(sizeIndex)
+                        }
+                    }
+                }
+        } catch (_: SecurityException) {
+            // Fall back to the URI's last path segment and an unknown size.
+        }
+        return name to size
+    }
+
+    /** Queues a server-side pull of [rawUrl] into the chosen destination folder. */
+    fun startRemoteImport(rawUrl: String) {
+        val repo = requireModernRepository() ?: return
+        val url = rawUrl.trim()
+        if (url.isEmpty()) return
+        val snapshot =
+            sessionManager.requestSnapshot()?.takeIf { it.profile == profile }
+                ?: run {
+                    state.update { it.copy(notice = FilesNotice.ActionFailed) }
+                    return
+                }
+        val current = state.value
+        val destination =
+            current.remoteTarget?.folderId ?: current.breadcrumbs.lastOrNull()?.id ?: "/"
+        viewModelScope.launch(dispatchers.main) {
+            when (val result = repo.importFromUrl(destination, url, snapshot.profileGeneration)) {
+                is AuthResult.Success -> {
+                    val job = result.value
+                    state.update {
+                        it.copy(
+                            remoteJob = RemoteJobUi(job.id, job.status, job.message),
+                            remoteTarget = null,
+                            notice = FilesNotice.RemoteQueued(job.id),
+                        )
+                    }
+                }
+                is AuthResult.Failure ->
+                    state.update { it.copy(notice = FilesNotice.ActionFailed) }
+            }
+        }
+    }
+
+    fun refreshRemoteJob() {
+        val repo = requireModernRepository() ?: return
+        val job = state.value.remoteJob ?: return
+        if (job.isRefreshing) return
+        val snapshot =
+            sessionManager.requestSnapshot()?.takeIf { it.profile == profile } ?: return
+        state.update { it.copy(remoteJob = it.remoteJob?.copy(isRefreshing = true)) }
+        viewModelScope.launch(dispatchers.main) {
+            when (val result = repo.getJob(job.id, snapshot.profileGeneration)) {
+                is AuthResult.Success -> {
+                    val updated = result.value
+                    state.update {
+                        it.copy(
+                            remoteJob = RemoteJobUi(updated.id, updated.status, updated.message),
+                        )
+                    }
+                    if (updated.status == JOB_COMPLETED) refresh()
+                }
+                is AuthResult.Failure -> {
+                    state.update {
+                        it.copy(
+                            remoteJob = it.remoteJob?.copy(isRefreshing = false),
+                            notice = FilesNotice.ActionFailed,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun dismissRemoteJob() {
+        state.update { it.copy(remoteJob = null) }
+    }
+
+    fun renameEntry(entry: DriveEntry, newName: String) {
+        val repo = requireModernRepository() ?: return
+        val name = newName.trim()
+        if (name.isEmpty() || name == entry.name) return
+        val snapshot = sessionManager.requestSnapshot()?.takeIf { it.profile == profile } ?: return
+        viewModelScope.launch(dispatchers.main) {
+            when (repo.renameFile(entry.id, name, snapshot.profileGeneration)) {
+                is AuthResult.Success -> {
+                    state.update { it.copy(notice = FilesNotice.Renamed(name)) }
+                    refresh()
+                }
+                is AuthResult.Failure ->
+                    state.update { it.copy(notice = FilesNotice.ActionFailed) }
+            }
+        }
+    }
+
+    fun deleteEntry(entry: DriveEntry) {
+        val repo = requireModernRepository() ?: return
+        val snapshot = sessionManager.requestSnapshot()?.takeIf { it.profile == profile } ?: return
+        viewModelScope.launch(dispatchers.main) {
+            when (repo.trashFile(entry.id, snapshot.profileGeneration)) {
+                is AuthResult.Success -> {
+                    state.update { it.copy(notice = FilesNotice.Deleted(entry.name)) }
+                    refresh()
+                }
+                is AuthResult.Failure ->
+                    state.update { it.copy(notice = FilesNotice.ActionFailed) }
+            }
+        }
+    }
+
+    fun openMovePicker(entry: DriveEntry) {
+        if (requireModernRepository() == null) return
+        pickerGeneration++
+        state.update {
+            it.copy(
+                picker =
+                    FolderPickerUi(
+                        mode = FolderPickerMode.MoveTarget,
+                        entryId = entry.id,
+                        entryName = entry.name,
+                        isLoading = true,
+                    ),
+            )
+        }
+        loadPickerFolders()
+    }
+
+    fun openDestinationPicker() {
+        if (requireModernRepository() == null) return
+        pickerGeneration++
+        state.update {
+            it.copy(
+                picker = FolderPickerUi(mode = FolderPickerMode.ImportDestination, isLoading = true),
+            )
+        }
+        loadPickerFolders()
+    }
+
+    fun pickerOpenFolder(folder: DriveEntry) {
+        if (folder.kind != DriveEntryKind.Folder || state.value.picker == null) return
+        state.update { current ->
+            val picker = current.picker ?: return@update current
+            current.copy(
+                picker =
+                    picker.copy(
+                        breadcrumbs = picker.breadcrumbs + FolderRef(folder.id, folder.name),
+                        folders = emptyList(),
+                        isLoading = true,
+                        loadFailed = false,
+                    ),
+            )
+        }
+        loadPickerFolders()
+    }
+
+    fun pickerGoBack() {
+        val picker = state.value.picker ?: return
+        if (picker.breadcrumbs.size <= 1) return
+        state.update { current ->
+            val active = current.picker ?: return@update current
+            current.copy(
+                picker =
+                    active.copy(
+                        breadcrumbs = active.breadcrumbs.dropLast(1),
+                        folders = emptyList(),
+                        isLoading = true,
+                        loadFailed = false,
+                    ),
+            )
+        }
+        loadPickerFolders()
+    }
+
+    fun retryPicker() {
+        val picker = state.value.picker ?: return
+        if (picker.isLoading) return
+        state.update { it.copy(picker = picker.copy(isLoading = true, loadFailed = false)) }
+        loadPickerFolders()
+    }
+
+    fun dismissPicker() {
+        pickerGeneration++
+        state.update { it.copy(picker = null) }
+    }
+
+    private fun loadPickerFolders() {
+        val picker = state.value.picker ?: return
+        val folderId = picker.breadcrumbs.lastOrNull()?.id
+        val snapshot =
+            sessionManager.requestSnapshot()?.takeIf { it.profile == profile }
+                ?: run {
+                    state.update { it.copy(picker = it.picker?.copy(isLoading = false, loadFailed = true)) }
+                    return
+                }
+        val generation = pickerGeneration
+        viewModelScope.launch(dispatchers.main) {
+            val result =
+                fileRepository.listFolder(
+                    folderId = folderId,
+                    pageToken = null,
+                    query = FolderQuery(sortField = SortField.Name, ascending = true),
+                    profileGeneration = snapshot.profileGeneration,
+                )
+            if (generation != pickerGeneration) return@launch
+            when (result) {
+                is AuthResult.Success ->
+                    state.update { current ->
+                        current.copy(
+                            picker =
+                                current.picker?.copy(
+                                    folders =
+                                        result.value.entries.filter {
+                                            it.kind == DriveEntryKind.Folder
+                                        },
+                                    isLoading = false,
+                                    loadFailed = false,
+                                ),
+                        )
+                    }
+                is AuthResult.Failure ->
+                    state.update { current ->
+                        current.copy(
+                            picker =
+                                current.picker?.copy(isLoading = false, loadFailed = true),
+                        )
+                    }
+            }
+        }
+    }
+
+    fun pickerConfirm() {
+        val picker = state.value.picker ?: return
+        val target = picker.breadcrumbs.lastOrNull() ?: return
+        when (picker.mode) {
+            FolderPickerMode.ImportDestination -> {
+                val label = picker.breadcrumbs.drop(1).joinToString("/") { it.name }
+                state.update {
+                    it.copy(picker = null, remoteTarget = RemoteTarget(target.id, label))
+                }
+            }
+            FolderPickerMode.MoveTarget -> {
+                val entryId = picker.entryId ?: return
+                val entryName = picker.entryName ?: return
+                val repo = requireModernRepository() ?: return
+                val snapshot =
+                    sessionManager.requestSnapshot()?.takeIf { it.profile == profile } ?: return
+                pickerGeneration++
+                state.update { it.copy(picker = null) }
+                viewModelScope.launch(dispatchers.main) {
+                    when (repo.moveFile(entryId, target.id, snapshot.profileGeneration)) {
+                        is AuthResult.Success -> {
+                            state.update { it.copy(notice = FilesNotice.Moved(entryName)) }
+                            refresh()
+                        }
+                        is AuthResult.Failure ->
+                            state.update { it.copy(notice = FilesNotice.ActionFailed) }
+                    }
+                }
+            }
+        }
+    }
+
     override fun onCleared() {
         downloadJob?.cancel()
         downloadJob = null
         searchDebounceJob?.cancel()
         searchDebounceJob = null
+        uploadJob?.cancel()
+        uploadJob = null
         super.onCleared()
     }
 
     private companion object {
         /** Debounce window for the search field (`D-03`). */
         const val SEARCH_DEBOUNCE_MS = 400L
+
+        /** Upper bound for one server-chosen upload part kept in memory. */
+        const val MAX_PART_BYTES = 64L * 1024 * 1024
+
+        const val JOB_COMPLETED = "completed"
     }
 }

@@ -14,9 +14,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,8 +56,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,6 +68,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -106,16 +111,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.core.net.toUri
-import io.github.mndl27.teldrive.R
+import miao.teldrive.wu.R
 import io.github.mndl27.teldrive.core.network.HostClassifier
 import io.github.mndl27.teldrive.core.storage.DownloadedFile
 import io.github.mndl27.teldrive.core.ui.InlineProgress
@@ -148,11 +157,20 @@ internal fun FilesScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val colors = TeldriveTheme.colors
     val noAppMessage = stringResource(R.string.files_no_app_to_open)
     val noShareAppMessage = stringResource(R.string.files_no_app_to_share)
 
     var actionTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var renameTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var remoteDialogOpen by rememberSaveable { mutableStateOf(false) }
     val (transientNotice, showTransientNotice) = rememberTransientNotice()
+
+    val uploadLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isNotEmpty()) model.enqueueUploads(uris)
+        }
 
     LaunchedEffect(Unit) { model.start() }
     val permissionLauncher =
@@ -165,7 +183,38 @@ internal fun FilesScreen(
         }
     }
 
-    BackHandler(enabled = uiState.breadcrumbs.size > 1) { model.goBack() }
+    val noticeText: String? =
+        when (val notice = uiState.notice) {
+            null -> null
+            is FilesNotice.UploadFinished ->
+                if (notice.failed == 0) {
+                    stringResource(R.string.files_upload_done_ok, notice.succeeded)
+                } else {
+                    stringResource(
+                        R.string.files_upload_done_mixed,
+                        notice.succeeded,
+                        notice.failed,
+                    )
+                }
+            is FilesNotice.Renamed -> stringResource(R.string.files_renamed_done, notice.name)
+            is FilesNotice.Moved -> stringResource(R.string.files_moved_done, notice.name)
+            is FilesNotice.Deleted -> stringResource(R.string.files_deleted_done, notice.name)
+            is FilesNotice.RemoteQueued ->
+                stringResource(R.string.files_remote_job_queued_note, notice.jobId)
+            FilesNotice.ActionFailed -> stringResource(R.string.files_operation_failed)
+            FilesNotice.LegacyUnsupported ->
+                stringResource(R.string.files_operation_legacy_unsupported)
+            FilesNotice.UploadUnavailable ->
+                stringResource(R.string.files_operation_unavailable)
+        }
+    LaunchedEffect(uiState.notice) {
+        if (noticeText != null) {
+            showTransientNotice(noticeText)
+            model.consumeNotice()
+        }
+    }
+
+    BackHandler(enabled = uiState.breadcrumbs.size > 1 && uiState.picker == null) { model.goBack() }
 
     FilesScreenContent(
         uiState = uiState,
@@ -196,12 +245,16 @@ internal fun FilesScreen(
         onRetryLoadMore = model::retryLoadMore,
         onLoadMore = model::loadMore,
         onRefresh = model::refresh,
+        onUploadFiles = { uploadLauncher.launch(arrayOf("*/*")) },
+        onRemoteUpload = { remoteDialogOpen = true },
+        onOpenUploads = model::reopenUploadsSheet,
+        onRefreshRemoteJob = model::refreshRemoteJob,
+        onDismissRemoteJob = model::dismissRemoteJob,
         modifier = modifier,
     )
 
     val actionEntry = uiState.entries.firstOrNull { it.id == actionTargetId }
     if (actionEntry != null) {
-        val colors = TeldriveTheme.colors
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { actionTargetId = null },
@@ -232,6 +285,93 @@ internal fun FilesScreen(
                     }
                     actionTargetId = null
                 },
+                onRename = {
+                    renameTargetId = actionEntry.id
+                    actionTargetId = null
+                },
+                onMove = {
+                    model.openMovePicker(actionEntry)
+                    actionTargetId = null
+                },
+                onDelete = {
+                    deleteTargetId = actionEntry.id
+                    actionTargetId = null
+                },
+            )
+        }
+    }
+
+    val renameEntry = uiState.entries.firstOrNull { it.id == renameTargetId }
+    if (renameEntry != null) {
+        RenameEntryDialog(
+            entry = renameEntry,
+            onDismiss = { renameTargetId = null },
+            onConfirm = { newName ->
+                model.renameEntry(renameEntry, newName)
+                renameTargetId = null
+            },
+        )
+    }
+
+    val deleteEntry = uiState.entries.firstOrNull { it.id == deleteTargetId }
+    if (deleteEntry != null) {
+        DeleteEntryDialog(
+            entry = deleteEntry,
+            onDismiss = { deleteTargetId = null },
+            onConfirm = {
+                model.deleteEntry(deleteEntry)
+                deleteTargetId = null
+            },
+        )
+    }
+
+    if (remoteDialogOpen) {
+        val currentFolderLabel =
+            uiState.breadcrumbs.lastOrNull()?.takeIf { uiState.breadcrumbs.size > 1 }?.name
+                ?: stringResource(R.string.files_picker_root)
+        val destinationLabel =
+            uiState.remoteTarget?.label?.ifEmpty { stringResource(R.string.files_picker_root) }
+                ?: currentFolderLabel
+        RemoteUploadDialog(
+            destinationLabel = destinationLabel,
+            onPickDestination = {
+                remoteDialogOpen = false
+                model.openDestinationPicker()
+            },
+            onDismiss = { remoteDialogOpen = false },
+            onSubmit = { url ->
+                model.startRemoteImport(url)
+                remoteDialogOpen = false
+            },
+        )
+    }
+
+    uiState.picker?.let { picker ->
+        FolderPickerSheet(
+            picker = picker,
+            onOpenFolder = model::pickerOpenFolder,
+            onGoBack = model::pickerGoBack,
+            onRetry = model::retryPicker,
+            onConfirm = {
+                model.pickerConfirm()
+                // Coming from the remote-upload dialog: bring it back now that the target is set.
+                if (picker.mode == FolderPickerMode.ImportDestination) remoteDialogOpen = true
+            },
+            onDismiss = model::dismissPicker,
+        )
+    }
+
+    if (uiState.uploadsSheetOpen && uiState.uploads.isNotEmpty()) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = model::dismissUploadsSheet,
+            sheetState = sheetState,
+            containerColor = colors.surfaceElevated,
+            contentColor = colors.textPrimary,
+        ) {
+            UploadQueueSheet(
+                uploads = uiState.uploads,
+                onClearFinished = model::clearFinishedUploads,
             )
         }
     }
@@ -260,6 +400,11 @@ private fun FilesScreenContent(
     onRetryLoadMore: () -> Unit,
     onLoadMore: () -> Unit,
     onRefresh: () -> Unit,
+    onUploadFiles: () -> Unit = {},
+    onRemoteUpload: () -> Unit = {},
+    onOpenUploads: () -> Unit = {},
+    onRefreshRemoteJob: () -> Unit = {},
+    onDismissRemoteJob: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = TeldriveTheme.colors
@@ -290,10 +435,14 @@ private fun FilesScreenContent(
                     serverBaseUrl = serverBaseUrl,
                     query = uiState.query,
                     isRefreshing = uiState.isRefreshing,
+                    uploadCount = uiState.uploads.size,
                     onGoBack = onGoBack,
                     onSortChanged = onSortChanged,
                     onRefresh = onRefresh,
                     onOpenSettings = onOpenSettings,
+                    onUploadFiles = onUploadFiles,
+                    onRemoteUpload = onRemoteUpload,
+                    onOpenUploads = onOpenUploads,
                 )
 
                 val currentTitle =
@@ -332,6 +481,15 @@ private fun FilesScreenContent(
                 if (transientNotice != null) {
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                         SessionNotice(transientNotice, isError = true)
+                    }
+                }
+                uiState.remoteJob?.let { job ->
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        RemoteJobCard(
+                            job = job,
+                            onRefresh = onRefreshRemoteJob,
+                            onDismiss = onDismissRemoteJob,
+                        )
                     }
                 }
 
@@ -398,7 +556,6 @@ private fun FilesScreenContent(
                 query = uiState.query,
                 onSearchChanged = onSearchChanged,
                 onSearchScopeChanged = onSearchScopeChanged,
-                onSortChanged = onSortChanged,
                 onBarHeightChanged = { floatingBarHeightPx = it },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
@@ -412,13 +569,18 @@ private fun FilesTopUtilityRow(
     serverBaseUrl: String,
     query: FolderQuery,
     isRefreshing: Boolean,
+    uploadCount: Int,
     onGoBack: () -> Unit,
     onSortChanged: (SortField, Boolean) -> Unit,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
+    onUploadFiles: () -> Unit,
+    onRemoteUpload: () -> Unit,
+    onOpenUploads: () -> Unit,
 ) {
     val colors = TeldriveTheme.colors
     val type = TeldriveTheme.typography
+    val density = LocalDensity.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val isLargeFontScale = LocalConfiguration.current.fontScale >= 1.3f
     var moreMenuExpanded by remember { mutableStateOf(false) }
@@ -526,101 +688,172 @@ private fun FilesTopUtilityRow(
                     description = moreOptionsLabel,
                     onClick = { moreMenuExpanded = true },
                 )
-                DropdownMenu(
-                    expanded = moreMenuExpanded,
-                    onDismissRequest = { moreMenuExpanded = false },
-                    shape = RoundedCornerShape(14.dp),
-                    containerColor = colors.surfaceElevated,
-                    border = BorderStroke(0.5.dp, colors.divider),
-                ) {
-                    MenuSectionTitle(stringResource(R.string.files_sort_label))
-                    val directionSpoken =
-                        stringResource(
-                            if (query.ascending) R.string.files_sort_asc
-                            else R.string.files_sort_desc,
-                        )
-                    SORT_FIELDS.forEach { (field, labelRes) ->
-                        val isSelected = query.sortField == field
-                        val label = stringResource(labelRes)
-                        val itemCd = if (isSelected) "$label, $directionSpoken" else label
-                        DropdownMenuItem(
-                            text = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color =
-                                            if (isSelected) colors.accentOnElevated
-                                            else colors.textPrimary,
-                                        style = type.bodyPrimary,
-                                    )
-                                    if (isSelected) {
-                                        val arrow =
-                                            if (query.ascending) SORT_ASCENDING_MARK
-                                            else SORT_DESCENDING_MARK
+                if (moreMenuExpanded) {
+                    // Anchored directly under the trigger button, translucent so the list stays
+                    // faintly visible behind the menu.
+                    Popup(
+                        alignment = Alignment.TopEnd,
+                        offset = IntOffset(0, with(density) { 46.dp.roundToPx() }),
+                        onDismissRequest = { moreMenuExpanded = false },
+                        properties = PopupProperties(focusable = true),
+                    ) {
+                        Surface(
+                            modifier = Modifier.widthIn(min = 232.dp, max = 300.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.surfaceElevated.copy(alpha = MENU_CONTAINER_ALPHA),
+                            border = BorderStroke(0.5.dp, colors.divider),
+                            shadowElevation = 10.dp,
+                        ) {
+                            Column(
+                                modifier =
+                                    Modifier.padding(vertical = 6.dp)
+                                        .verticalScroll(rememberScrollState()),
+                            ) {
+                                MenuSectionTitle(stringResource(R.string.files_actions_label))
+                                DropdownMenuItem(
+                                    text = {
                                         Text(
-                                            text = arrow,
-                                            modifier = Modifier.clearAndSetSemantics {},
-                                            color = colors.accentOnElevated,
+                                            text = stringResource(R.string.files_upload_action),
+                                            color = colors.textPrimary,
                                             style = type.bodyPrimary,
                                         )
-                                    }
-                                }
-                            },
-                            trailingIcon =
-                                if (isSelected) {
-                                    {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_check),
-                                            contentDescription = null,
-                                            tint = colors.accentOnElevated,
-                                            modifier = Modifier.size(18.dp),
+                                    },
+                                    onClick = {
+                                        moreMenuExpanded = false
+                                        onUploadFiles()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text =
+                                                stringResource(R.string.files_remote_upload_action),
+                                            color = colors.textPrimary,
+                                            style = type.bodyPrimary,
                                         )
-                                    }
-                                } else {
-                                    null
-                                },
-                            modifier =
-                                Modifier.semantics {
-                                    selected = isSelected
-                                    role = Role.RadioButton
-                                    contentDescription = itemCd
-                                },
-                            onClick = {
-                                moreMenuExpanded = false
-                                val nextAscending =
-                                    if (isSelected) !query.ascending else query.ascending
-                                onSortChanged(field, nextAscending)
-                            },
-                        )
+                                    },
+                                    onClick = {
+                                        moreMenuExpanded = false
+                                        onRemoteUpload()
+                                    },
+                                )
+                                if (uploadCount > 0) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text =
+                                                    stringResource(
+                                                        R.string.files_upload_queue_action,
+                                                        uploadCount,
+                                                    ),
+                                                color = colors.accent,
+                                                style = type.bodyPrimary,
+                                            )
+                                        },
+                                        onClick = {
+                                            moreMenuExpanded = false
+                                            onOpenUploads()
+                                        },
+                                    )
+                                }
+                                OledInsetDivider(startIndent = 12.dp, endIndent = 12.dp)
+                                MenuSectionTitle(stringResource(R.string.files_sort_label))
+                                val directionSpoken =
+                                    stringResource(
+                                        if (query.ascending) R.string.files_sort_asc
+                                        else R.string.files_sort_desc,
+                                    )
+                                SORT_FIELDS.forEach { (field, labelRes) ->
+                                    val isSelected = query.sortField == field
+                                    val label = stringResource(labelRes)
+                                    val itemCd =
+                                        if (isSelected) "$label, $directionSpoken" else label
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement =
+                                                    Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    color =
+                                                        if (isSelected) colors.accentOnElevated
+                                                        else colors.textPrimary,
+                                                    style = type.bodyPrimary,
+                                                )
+                                                if (isSelected) {
+                                                    val arrow =
+                                                        if (query.ascending) SORT_ASCENDING_MARK
+                                                        else SORT_DESCENDING_MARK
+                                                    Text(
+                                                        text = arrow,
+                                                        modifier =
+                                                            Modifier.clearAndSetSemantics {},
+                                                        color = colors.accentOnElevated,
+                                                        style = type.bodyPrimary,
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        trailingIcon =
+                                            if (isSelected) {
+                                                {
+                                                    Icon(
+                                                        painter =
+                                                            painterResource(R.drawable.ic_check),
+                                                        contentDescription = null,
+                                                        tint = colors.accentOnElevated,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                        modifier =
+                                            Modifier.semantics {
+                                                selected = isSelected
+                                                role = Role.RadioButton
+                                                contentDescription = itemCd
+                                            },
+                                        onClick = {
+                                            moreMenuExpanded = false
+                                            val nextAscending =
+                                                if (isSelected) !query.ascending
+                                                else query.ascending
+                                            onSortChanged(field, nextAscending)
+                                        },
+                                    )
+                                }
+                                OledInsetDivider(startIndent = 12.dp, endIndent = 12.dp)
+                                MenuSectionTitle(stringResource(R.string.files_sort_order_label))
+                                SortDirectionMenuItems(
+                                    ascending = query.ascending,
+                                    onSelectAscending = { asc ->
+                                        moreMenuExpanded = false
+                                        onSortChanged(query.sortField, asc)
+                                    },
+                                )
+                                OledInsetDivider(startIndent = 12.dp, endIndent = 12.dp)
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.files_refresh),
+                                            color =
+                                                if (isRefreshing) colors.textSecondary
+                                                else colors.textPrimary,
+                                            style = type.bodyPrimary,
+                                        )
+                                    },
+                                    enabled = !isRefreshing,
+                                    onClick = {
+                                        moreMenuExpanded = false
+                                        onRefresh()
+                                    },
+                                )
+                            }
+                        }
                     }
-                    OledInsetDivider(startIndent = 12.dp, endIndent = 12.dp)
-                    MenuSectionTitle(stringResource(R.string.files_sort_order_label))
-                    SortDirectionMenuItems(
-                        ascending = query.ascending,
-                        onSelectAscending = { asc ->
-                            moreMenuExpanded = false
-                            onSortChanged(query.sortField, asc)
-                        },
-                    )
-                    OledInsetDivider(startIndent = 12.dp, endIndent = 12.dp)
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.files_refresh),
-                                color =
-                                    if (isRefreshing) colors.textSecondary else colors.textPrimary,
-                                style = type.bodyPrimary,
-                            )
-                        },
-                        enabled = !isRefreshing,
-                        onClick = {
-                            moreMenuExpanded = false
-                            onRefresh()
-                        },
-                    )
                 }
             }
 
@@ -923,6 +1156,7 @@ private fun EntryList(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EntryRow(
     entry: DriveEntry,
@@ -943,14 +1177,17 @@ private fun EntryRow(
     val openFolderLabel = stringResource(R.string.files_open_folder_action)
     val fileDetailsLabel = stringResource(R.string.files_file_details_action)
     val folderKindLabel = stringResource(R.string.files_folder_kind)
+    val moreOptionsLabel = stringResource(R.string.files_more_options)
 
     Column(Modifier.fillMaxWidth()) {
         Row(
             modifier =
                 Modifier.fillMaxWidth()
                     .heightIn(min = 60.dp)
-                    .clickable(
+                    .combinedClickable(
                         onClickLabel = if (isFolder) openFolderLabel else fileDetailsLabel,
+                        onLongClickLabel = moreOptionsLabel,
+                        onLongClick = { onFileTap(entry) },
                     ) {
                         if (isFolder) onOpenFolder(entry) else onFileTap(entry)
                     }
@@ -1228,7 +1465,6 @@ private fun FloatingBottomSearchBar(
     query: FolderQuery,
     onSearchChanged: (String) -> Unit,
     onSearchScopeChanged: (SearchScope) -> Unit,
-    onSortChanged: (SortField, Boolean) -> Unit,
     onBarHeightChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1246,14 +1482,9 @@ private fun FloatingBottomSearchBar(
             if (query.scope == SearchScope.ThisFolder) R.string.files_search_scope_folder
             else R.string.files_search_scope_drive,
         )
-    val sortLabel = stringResource(sortFieldLabelRes(query.sortField))
-    val orderLabel =
-        stringResource(if (query.ascending) R.string.files_sort_asc else R.string.files_sort_desc)
-    val tuneStateDesc = "$scopeLabel, $sortLabel $orderLabel"
-    val hasNonDefaultOptions =
-        query.scope == SearchScope.ThisFolder ||
-            query.sortField != SortField.Name ||
-            !query.ascending
+    val tuneStateDesc = scopeLabel
+    // Sorting now lives in the top menu; the bottom sheet only reflects the search scope.
+    val hasNonDefaultOptions = query.scope == SearchScope.ThisFolder
 
     Box(
         modifier =
@@ -1381,7 +1612,7 @@ private fun FloatingBottomSearchBar(
                     expanded = tuneMenuExpanded,
                     onDismissRequest = { tuneMenuExpanded = false },
                     shape = RoundedCornerShape(14.dp),
-                    containerColor = colors.surfaceElevated,
+                    containerColor = colors.surfaceElevated.copy(alpha = MENU_CONTAINER_ALPHA),
                     border = BorderStroke(0.5.dp, colors.divider),
                 ) {
                     MenuSectionTitle(stringResource(R.string.files_search_scope_label))
@@ -1429,55 +1660,6 @@ private fun FloatingBottomSearchBar(
                             },
                         )
                     }
-
-                    OledInsetDivider(startIndent = 12.dp, endIndent = 12.dp)
-                    MenuSectionTitle(stringResource(R.string.files_sort_label))
-                    SORT_FIELDS.forEach { (field, labelRes) ->
-                        val isSelected = query.sortField == field
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(labelRes),
-                                    color =
-                                        if (isSelected) colors.accentOnElevated
-                                        else colors.textPrimary,
-                                    style = type.bodyPrimary,
-                                )
-                            },
-                            trailingIcon =
-                                if (isSelected) {
-                                    {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_check),
-                                            contentDescription = null,
-                                            tint = colors.accentOnElevated,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                            modifier =
-                                Modifier.semantics {
-                                    selected = isSelected
-                                    role = Role.RadioButton
-                                },
-                            onClick = {
-                                tuneMenuExpanded = false
-                                onSortChanged(field, query.ascending)
-                            },
-                        )
-                    }
-
-                    OledInsetDivider(startIndent = 12.dp, endIndent = 12.dp)
-                    MenuSectionTitle(stringResource(R.string.files_sort_order_label))
-                    SortDirectionMenuItems(
-                        ascending = query.ascending,
-                        onSelectAscending = { asc ->
-                            tuneMenuExpanded = false
-                            onSortChanged(query.sortField, asc)
-                        },
-                    )
                 }
             }
         }
@@ -1554,6 +1736,9 @@ private fun FileActionSheet(
     onCancel: () -> Unit,
     onOpen: (DownloadedFile) -> Unit,
     onShare: (DownloadedFile) -> Unit,
+    onRename: () -> Unit = {},
+    onMove: () -> Unit = {},
+    onDelete: () -> Unit = {},
 ) {
     val colors = TeldriveTheme.colors
     val type = TeldriveTheme.typography
@@ -1730,6 +1915,52 @@ private fun FileActionSheet(
                     }
                 }
             }
+            // Management actions: available for both files and folders.
+            OledInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onRename,
+                    shape = CircleShape,
+                    border = BorderStroke(0.5.dp, colors.divider),
+                    colors =
+                        ButtonDefaults.outlinedButtonColors(
+                            containerColor = colors.surfaceGrouped,
+                            contentColor = colors.accent,
+                        ),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).weight(1f),
+                ) {
+                    Text(stringResource(R.string.files_rename_action))
+                }
+                OutlinedButton(
+                    onClick = onMove,
+                    shape = CircleShape,
+                    border = BorderStroke(0.5.dp, colors.divider),
+                    colors =
+                        ButtonDefaults.outlinedButtonColors(
+                            containerColor = colors.surfaceGrouped,
+                            contentColor = colors.purple,
+                        ),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).weight(1f),
+                ) {
+                    Text(stringResource(R.string.files_move_action))
+                }
+                OutlinedButton(
+                    onClick = onDelete,
+                    shape = CircleShape,
+                    border = BorderStroke(0.5.dp, colors.red.copy(alpha = 0.4f)),
+                    colors =
+                        ButtonDefaults.outlinedButtonColors(
+                            containerColor = colors.surfaceGrouped,
+                            contentColor = colors.red,
+                        ),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).weight(1f),
+                ) {
+                    Text(stringResource(R.string.files_delete_action))
+                }
+            }
             Spacer(Modifier.height(8.dp))
         }
     }
@@ -1828,6 +2059,498 @@ private fun DetailItem(label: String, value: String) {
             )
         }
     }
+}
+
+@Composable
+private fun RemoteJobCard(
+    job: RemoteJobUi,
+    onRefresh: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = TeldriveTheme.colors
+    val type = TeldriveTheme.typography
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.accentSoft,
+        contentColor = colors.onAccentSoft,
+    ) {
+        Column(
+            modifier =
+                Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (job.isRefreshing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = colors.accent,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    text = stringResource(R.string.files_remote_job_status, remoteJobStatusLabel(job.status)),
+                    style = type.bodyPrimary,
+                    color = colors.onAccentSoft,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (!job.message.isNullOrBlank()) {
+                Text(
+                    text = job.message.orEmpty(),
+                    style = type.bodySecondary,
+                    color = colors.onAccentSoft.copy(alpha = 0.8f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(
+                    onClick = onRefresh,
+                    enabled = !job.isRefreshing,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.accent),
+                ) {
+                    Text(stringResource(R.string.files_remote_job_refresh))
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+                ) {
+                    Text(stringResource(R.string.files_remote_job_dismiss))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun remoteJobStatusLabel(status: String): String =
+    when (status.lowercase(Locale.ROOT)) {
+        "completed" -> stringResource(R.string.files_remote_job_completed)
+        "running" -> stringResource(R.string.files_remote_job_running)
+        "pending", "scheduled", "retryable" -> stringResource(R.string.files_remote_job_pending)
+        "cancelled" -> stringResource(R.string.files_remote_job_cancelled)
+        "discarded" -> stringResource(R.string.files_remote_job_discarded)
+        else -> status
+    }
+
+@Composable
+private fun UploadQueueSheet(
+    uploads: List<UploadItemUi>,
+    onClearFinished: () -> Unit,
+) {
+    val colors = TeldriveTheme.colors
+    val type = TeldriveTheme.typography
+    val hasFinished =
+        uploads.any {
+            it.status == UploadItemStatus.Done || it.status == UploadItemStatus.Failed
+        }
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.files_upload_sheet_title),
+                style = type.titleMedium,
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            if (hasFinished) {
+                TextButton(
+                    onClick = onClearFinished,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.accent),
+                ) {
+                    Text(stringResource(R.string.files_upload_clear_finished))
+                }
+            }
+        }
+        Column(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            uploads.forEach { item -> UploadRow(item) }
+        }
+    }
+}
+
+@Composable
+private fun UploadRow(item: UploadItemUi) {
+    val colors = TeldriveTheme.colors
+    val type = TeldriveTheme.typography
+    val statusLabel =
+        stringResource(
+            when (item.status) {
+                UploadItemStatus.Queued -> R.string.files_upload_status_queued
+                UploadItemStatus.Uploading -> R.string.files_upload_status_uploading
+                UploadItemStatus.Done -> R.string.files_upload_status_done
+                UploadItemStatus.Failed -> R.string.files_upload_status_failed
+            },
+        )
+    val statusColor =
+        when (item.status) {
+            UploadItemStatus.Done -> colors.green
+            UploadItemStatus.Failed -> colors.red
+            UploadItemStatus.Uploading -> colors.accent
+            UploadItemStatus.Queued -> colors.textSecondary
+        }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = item.name,
+                style = type.bodyPrimary,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(text = statusLabel, style = type.bodySecondary, color = statusColor)
+        }
+        val total = item.totalBytes
+        if (item.status == UploadItemStatus.Uploading && total != null && total > 0) {
+            LinearProgressIndicator(
+                progress = { (item.bytesSent.toFloat() / total).coerceIn(0f, 1f) },
+                color = colors.accentFill,
+                trackColor = colors.accentSoft,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            val sentLabel = formatSize(item.bytesSent) ?: item.bytesSent.toString()
+            val totalLabel = formatSize(total) ?: total.toString()
+            Text(
+                text =
+                    stringResource(
+                        R.string.files_upload_progress,
+                        (item.bytesSent * 100 / total).toInt(),
+                        sentLabel,
+                        totalLabel,
+                    ),
+                style = type.bodySecondary,
+                color = colors.textSecondary,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FolderPickerSheet(
+    picker: FolderPickerUi,
+    onOpenFolder: (DriveEntry) -> Unit,
+    onGoBack: () -> Unit,
+    onRetry: () -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = TeldriveTheme.colors
+    val type = TeldriveTheme.typography
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val title =
+        when (picker.mode) {
+            FolderPickerMode.MoveTarget ->
+                stringResource(
+                    R.string.files_move_picker_title_for,
+                    picker.entryName.orEmpty(),
+                )
+            FolderPickerMode.ImportDestination ->
+                stringResource(R.string.files_move_picker_title)
+        }
+    val pathLabel =
+        picker.breadcrumbs.drop(1).joinToString(separator = " / ") { it.name }.ifEmpty {
+            stringResource(R.string.files_picker_root)
+        }
+    val confirmLabel =
+        stringResource(
+            when (picker.mode) {
+                FolderPickerMode.MoveTarget -> R.string.files_move_picker_confirm
+                FolderPickerMode.ImportDestination -> R.string.files_picker_confirm
+            },
+        )
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.surfaceElevated,
+        contentColor = colors.textPrimary,
+    ) {
+        Column(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(text = title, style = type.titleMedium, color = colors.textPrimary)
+            Text(
+                text = pathLabel,
+                style = type.bodySecondary,
+                color = colors.accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            TextButton(
+                onClick = onGoBack,
+                enabled = picker.breadcrumbs.size > 1 && !picker.isLoading,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.accent),
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_left),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp).clearAndSetSemantics {},
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.files_picker_up))
+            }
+            Box(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 300.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    picker.isLoading -> CircularProgressIndicator(color = colors.accentFill)
+                    picker.loadFailed ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.files_picker_load_failed),
+                                style = type.bodySecondary,
+                                color = colors.red,
+                            )
+                            TextButton(
+                                onClick = onRetry,
+                                colors =
+                                    ButtonDefaults.textButtonColors(contentColor = colors.accent),
+                            ) {
+                                Text(stringResource(R.string.files_retry))
+                            }
+                        }
+                    picker.folders.isEmpty() ->
+                        Text(
+                            text = stringResource(R.string.files_picker_empty),
+                            style = type.bodySecondary,
+                            color = colors.textSecondary,
+                        )
+                    else ->
+                        Column(
+                            modifier =
+                                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        ) {
+                            picker.folders.forEach { folder ->
+                                Row(
+                                    modifier =
+                                        Modifier.fillMaxWidth()
+                                            .heightIn(min = 52.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { onOpenFolder(folder) }
+                                            .padding(horizontal = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_folder_solid),
+                                        contentDescription = null,
+                                        tint = colors.accent,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = folder.name,
+                                        style = type.bodyPrimary,
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_chevron_right),
+                                        contentDescription = null,
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                }
+            }
+            Button(
+                onClick = onConfirm,
+                enabled = !picker.isLoading && !picker.loadFailed,
+                shape = CircleShape,
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = colors.accentFill,
+                        contentColor = colors.onAccent,
+                    ),
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text(confirmLabel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RenameEntryDialog(
+    entry: DriveEntry,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    val colors = TeldriveTheme.colors
+    val type = TeldriveTheme.typography
+    var name by remember(entry.id) { mutableStateOf(entry.name) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceElevated,
+        titleContentColor = colors.textPrimary,
+        textContentColor = colors.textSecondary,
+        title = { Text(stringResource(R.string.files_rename_title), style = type.titleMedium) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.files_rename_hint)) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(name) },
+                enabled = name.isNotBlank() && name.trim() != entry.name,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.accent),
+            ) {
+                Text(stringResource(R.string.files_rename_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+            ) {
+                Text(stringResource(R.string.files_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun DeleteEntryDialog(
+    entry: DriveEntry,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val colors = TeldriveTheme.colors
+    val type = TeldriveTheme.typography
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceElevated,
+        titleContentColor = colors.textPrimary,
+        textContentColor = colors.textSecondary,
+        title = { Text(stringResource(R.string.files_delete_title), style = type.titleMedium) },
+        text = {
+            Text(
+                text = stringResource(R.string.files_delete_body, entry.name),
+                style = type.bodySecondary,
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.red),
+            ) {
+                Text(stringResource(R.string.files_delete_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+            ) {
+                Text(stringResource(R.string.files_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun RemoteUploadDialog(
+    destinationLabel: String,
+    onPickDestination: () -> Unit,
+    onDismiss: () -> Unit,
+    onSubmit: (String) -> Unit,
+) {
+    val colors = TeldriveTheme.colors
+    val type = TeldriveTheme.typography
+    var url by rememberSaveable { mutableStateOf("") }
+    val trimmed = url.trim()
+    val valid =
+        trimmed.startsWith("https://", ignoreCase = true) ||
+            trimmed.startsWith("http://", ignoreCase = true)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceElevated,
+        titleContentColor = colors.textPrimary,
+        textContentColor = colors.textSecondary,
+        title = { Text(stringResource(R.string.files_remote_title), style = type.titleMedium) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.files_remote_url_hint),
+                    style = type.bodySecondary,
+                    color = colors.textSecondary,
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    singleLine = true,
+                    keyboardOptions =
+                        KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Done,
+                        ),
+                    placeholder = { Text("https://…") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.files_remote_destination, destinationLabel),
+                        style = type.bodySecondary,
+                        color = colors.textSecondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = onPickDestination,
+                        colors =
+                            ButtonDefaults.textButtonColors(contentColor = colors.accent),
+                    ) {
+                        Text(stringResource(R.string.files_picker_choose_destination))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSubmit(trimmed) },
+                enabled = valid,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.accent),
+            ) {
+                Text(stringResource(R.string.files_remote_submit))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+            ) {
+                Text(stringResource(R.string.files_cancel))
+            }
+        },
+    )
 }
 
 @Composable
@@ -2027,6 +2750,8 @@ private val AUDIO_EXTENSIONS = setOf("mp3", "flac", "wav", "m4a", "ogg", "aac", 
 private val ARCHIVE_EXTENSIONS = setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz", "zst")
 private val DOC_EXTENSIONS =
     setOf("pdf", "doc", "docx", "txt", "md", "rtf", "odt", "xls", "xlsx", "ppt", "pptx", "csv")
+
+private const val MENU_CONTAINER_ALPHA = 0.88f
 
 private val SORT_FIELDS =
     listOf(

@@ -39,7 +39,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import io.github.mndl27.teldrive.R
+import miao.teldrive.wu.R
 import io.github.mndl27.teldrive.core.keepalive.AuthKeepAliveService
 import io.github.mndl27.teldrive.core.session.SessionState
 import io.github.mndl27.teldrive.core.storage.Credential
@@ -243,6 +243,8 @@ fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                                             Manifest.permission.WRITE_EXTERNAL_STORAGE,
                                         ) == PackageManager.PERMISSION_GRANTED
                                     },
+                                    mutationRepository = container.modernMutationRepository,
+                                    contentResolver = context.contentResolver,
                                 )
                             }
                         SideEffect { filesViewModels[files.profile.profileId] = model }

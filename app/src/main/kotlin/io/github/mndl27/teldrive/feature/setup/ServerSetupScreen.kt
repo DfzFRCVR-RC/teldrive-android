@@ -42,8 +42,8 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import io.github.mndl27.teldrive.BuildConfig
-import io.github.mndl27.teldrive.R
+import miao.teldrive.wu.BuildConfig
+import miao.teldrive.wu.R
 import io.github.mndl27.teldrive.core.network.NormalizedServerUrl
 import io.github.mndl27.teldrive.core.network.UrlValidationError
 import io.github.mndl27.teldrive.core.ui.OledGroupedCard

@@ -35,12 +35,12 @@ val prereleaseBuildNumber =
     providers.gradleProperty("prereleaseBuildNumber").map(String::toInt).orNull
 
 android {
-    namespace = "io.github.mndl27.teldrive"
+    namespace = "miao.teldrive.wu"
 
     compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
-        applicationId = "io.github.mndl27.teldrive"
+        applicationId = "miao.teldrive.wu"
         minSdk = 26
         targetSdk = 36
         buildConfigField("String", "MIN_TELDRIVE_VERSION", "\"$teldriveVersion\"")

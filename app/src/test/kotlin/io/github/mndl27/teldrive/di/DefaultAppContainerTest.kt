@@ -1,6 +1,6 @@
 package io.github.mndl27.teldrive.di
 
-import io.github.mndl27.teldrive.BuildConfig
+import miao.teldrive.wu.BuildConfig
 import io.github.mndl27.teldrive.core.network.NetworkConfig
 import io.github.mndl27.teldrive.core.network.NetworkConfig.originKey
 import io.github.mndl27.teldrive.core.storage.Credential

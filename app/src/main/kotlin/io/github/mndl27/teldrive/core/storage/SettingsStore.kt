@@ -24,14 +24,14 @@ enum class ThemeMode {
 
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.System,
-    val dynamicColor: Boolean = true,
+    val dynamicColor: Boolean = false,
     val followSystemFont: Boolean = true,
 )
 
 @Serializable
 internal data class StoredSettings(
     @SerialName("theme_mode") val themeMode: ThemeMode = ThemeMode.System,
-    @SerialName("dynamic_color") val dynamicColor: Boolean = true,
+    @SerialName("dynamic_color") val dynamicColor: Boolean = false,
     @SerialName("follow_system_font") val followSystemFont: Boolean = true,
 )
 

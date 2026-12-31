@@ -13,7 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import io.github.mndl27.teldrive.MainActivity
-import io.github.mndl27.teldrive.R
+import miao.teldrive.wu.R
 
 /**
  * Keeps the process and its network usable while a sign-in attempt is waiting on Telegram (QR

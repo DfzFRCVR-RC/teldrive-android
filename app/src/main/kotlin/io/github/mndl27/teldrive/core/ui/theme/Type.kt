@@ -8,7 +8,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import io.github.mndl27.teldrive.R
+import miao.teldrive.wu.R
 
 /**
  * Bundled Inter (SIL OFL 1.1) and JetBrains Mono (SIL OFL 1.1) font families. See

@@ -68,8 +68,8 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.mndl27.teldrive.BuildConfig
-import io.github.mndl27.teldrive.R
+import miao.teldrive.wu.BuildConfig
+import miao.teldrive.wu.R
 import io.github.mndl27.teldrive.core.storage.ThemeMode
 import io.github.mndl27.teldrive.core.storage.UserSettings
 import io.github.mndl27.teldrive.core.ui.IosSegmentedControl
@@ -80,10 +80,6 @@ import io.github.mndl27.teldrive.core.ui.SessionNotice
 import io.github.mndl27.teldrive.core.ui.SettingsIconBadge
 import io.github.mndl27.teldrive.core.ui.isolatedUrl
 import io.github.mndl27.teldrive.core.ui.normalizeServerVersion
-import io.github.mndl27.teldrive.core.ui.theme.IosBlue
-import io.github.mndl27.teldrive.core.ui.theme.IosGreen
-import io.github.mndl27.teldrive.core.ui.theme.IosOrange
-import io.github.mndl27.teldrive.core.ui.theme.IosRed
 import io.github.mndl27.teldrive.core.ui.theme.TeldriveTheme
 import kotlinx.coroutines.delay
 
@@ -284,48 +280,6 @@ private fun SettingsContent(
                                 label = { mode -> themeLabels[mode].orEmpty() },
                                 enabled = !uiState.isBusy,
                                 modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        OledInsetDivider(startIndent = 58.dp)
-                        val dynamicColorLabel = stringResource(R.string.settings_dynamic_color)
-                        Row(
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .heightIn(min = 52.dp)
-                                    .toggleable(
-                                        value = userSettings.dynamicColor,
-                                        enabled = !uiState.isBusy,
-                                        role = Role.Switch,
-                                        onValueChange = { enabled ->
-                                            haptic.performHapticFeedback(
-                                                HapticFeedbackType.TextHandleMove,
-                                            )
-                                            onToggleDynamicColor(enabled)
-                                        },
-                                    )
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SettingsIconBadge(
-                                iconRes = R.drawable.ic_palette,
-                                backgroundBrush =
-                                    Brush.linearGradient(
-                                        listOf(IosBlue, IosGreen, IosOrange, IosRed),
-                                    ),
-                            )
-                            Text(
-                                text = dynamicColorLabel,
-                                modifier = Modifier.weight(1f).padding(start = 12.dp, end = 12.dp),
-                                style = type.bodyPrimary,
-                                color = colors.textPrimary,
-                            )
-                            IosSwitch(
-                                checked = userSettings.dynamicColor,
-                                onCheckedChange = {},
-                                enabled = !uiState.isBusy,
-                                decorative = true,
                             )
                         }
                     }

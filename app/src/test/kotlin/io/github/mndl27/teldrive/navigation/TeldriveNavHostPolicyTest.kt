@@ -1,7 +1,7 @@
 package io.github.mndl27.teldrive.navigation
 
 import androidx.navigation3.runtime.NavBackStack
-import io.github.mndl27.teldrive.R
+import miao.teldrive.wu.R
 import io.github.mndl27.teldrive.core.session.SessionState
 import io.github.mndl27.teldrive.core.storage.Credential
 import io.github.mndl27.teldrive.core.storage.ServerProfile

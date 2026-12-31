@@ -1,6 +1,6 @@
 package io.github.mndl27.teldrive.data.repository
 
-import io.github.mndl27.teldrive.BuildConfig
+import miao.teldrive.wu.BuildConfig
 import io.github.mndl27.teldrive.core.dispatchers.DispatcherProvider
 import io.github.mndl27.teldrive.core.network.NormalizedServerUrl
 import io.github.mndl27.teldrive.core.network.ServerUrlNormalizer

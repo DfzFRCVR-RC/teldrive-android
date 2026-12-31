@@ -1,7 +1,7 @@
 package io.github.mndl27.teldrive.di
 
 import android.content.Context
-import io.github.mndl27.teldrive.BuildConfig
+import miao.teldrive.wu.BuildConfig
 import io.github.mndl27.teldrive.core.dispatchers.DefaultDispatcherProvider
 import io.github.mndl27.teldrive.core.dispatchers.DispatcherProvider
 import io.github.mndl27.teldrive.core.network.NetworkConfig
@@ -17,6 +17,7 @@ import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
 import io.github.mndl27.teldrive.data.repository.LegacyFileRepository
 import io.github.mndl27.teldrive.data.repository.ModernAuthRepository
 import io.github.mndl27.teldrive.data.repository.ModernFileRepository
+import io.github.mndl27.teldrive.data.repository.ModernMutationRepository
 import io.github.mndl27.teldrive.data.repository.ServerHealthRepository
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -114,6 +115,10 @@ internal constructor(
 
     override val modernFileRepository: ModernFileRepository by lazy {
         ModernFileRepository(::createAuthenticatedRetrofit, dispatchers)
+    }
+
+    override val modernMutationRepository: ModernMutationRepository by lazy {
+        ModernMutationRepository(::createAuthenticatedRetrofit, dispatchers)
     }
 
     override val legacyFileRepository: LegacyFileRepository by lazy {
