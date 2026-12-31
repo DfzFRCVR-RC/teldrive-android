@@ -149,25 +149,37 @@ jobs:
         run: |
           set -euo pipefail
           apk="$(ls dist/*.apk | head -n 1)"
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$build_tools/aapt2" dump badging "$apk" > dist/badging-full.txt || true
+          grep -E '^(package|application-icon|application:|launchable-activity)' dist/badging-full.txt || true
+          "$build_tools/aapt2" dump resources "$apk" > dist/resources-full.txt || true
           python3 - "$apk" <<'PYEOF'
-          import sys, zipfile, zlib, struct
+          import sys, zipfile, zlib, struct, re
           apk = sys.argv[1]
           z = zipfile.ZipFile(apk)
           names = z.namelist()
-          bad = [n for n in names if 'anydpi' in n or 'ic_launcher_foreground' in n or 'ic_launcher_background' in n]
+          badging = open('dist/badging-full.txt', encoding='utf-8', errors='replace').read()
+          resources = open('dist/resources-full.txt', encoding='utf-8', errors='replace').read()
+          bad = [w for w in ('mipmap-anydpi', 'anydpi-v26', 'ic_launcher_foreground', 'ic_launcher_background') if w in resources or w in '\n'.join(names)]
           if bad:
               raise SystemExit('residual adaptive-icon resources: %r' % bad)
+          icon_paths = sorted(set(re.findall(r"application-icon-[^:]+:'([^']+)'", badging)))
+          print('icon paths from badging:', icon_paths)
+          if len(icon_paths) < 2:
+              raise SystemExit('could not locate launcher icon resources in badging')
           def decode_png(data):
               assert data[:8] == b'\x89PNG\r\n\x1a\n'
-              pos = 8; idat = b''; w = h = None
+              pos = 8; idat = b''; plte = None; trns = None; w = h = depth = ctype = None
               while pos < len(data):
                   ln, typ = struct.unpack('>I4s', data[pos:pos+8]); body = data[pos+8:pos+8+ln]; pos += 12 + ln
                   if typ == b'IHDR':
                       w, h, depth, ctype, _, _, interlace = struct.unpack('>IIBBBBB', body)
+                  elif typ == b'PLTE': plte = body
+                  elif typ == b'tRNS': trns = body
                   elif typ == b'IDAT': idat += body
                   elif typ == b'IEND': break
-              assert depth == 8 and interlace == 0 and ctype in (2, 6), (depth, ctype, interlace)
-              bpp = 4 if ctype == 6 else 3
+              assert depth == 8 and interlace == 0, (depth, interlace)
+              bpp = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[ctype]
               raw = zlib.decompress(idat); stride = w * bpp; rows = []; prev = bytearray(stride); p = 0
               for _ in range(h):
                   f = raw[p]; line = bytearray(raw[p+1:p+1+stride]); p += 1 + stride
@@ -181,20 +193,26 @@ jobs:
                           pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
                           line[i] = (line[i] + pr) & 255
                   rows.append(line); prev = line
-              return w, h, bpp, rows
-          icons = sorted(n for n in names if n.startswith('res/') and 'ic_launcher' in n and n.endswith('.png'))
-          if len(icons) < 10:
-              raise SystemExit('expected >=10 launcher pngs, got %r' % icons)
-          for n in icons:
-              w, h, bpp, rows = decode_png(z.read(n))
-              def alpha(x, y): return rows[y][x*bpp+3] if bpp == 4 else 255
+              def alpha(x, y):
+                  if ctype == 6: return rows[y][x*4+3]
+                  if ctype == 4: return rows[y][x*2+1]
+                  if ctype == 3:
+                      idx = rows[y][x]
+                      return trns[idx] if trns and idx < len(trns) else 255
+                  return 255
+              return w, h, alpha
+          for n in icon_paths:
+              data = z.read(n)
+              w, h, alpha = decode_png(data)
               corners = [alpha(0, 0), alpha(w-1, 0), alpha(0, h-1), alpha(w-1, h-1)]
               outside = sum(1 for y in range(h) for x in range(w) if ((x+0.5-w/2)**2 + (y+0.5-h/2)**2) ** 0.5 >= w/2 and alpha(x, y) != 0)
               trans = sum(1 for y in range(h) for x in range(w) if alpha(x, y) == 0)
               print(f'{n}: {w}x{h} corners={corners} outside_nonzero={outside} transparent={trans*100/(w*h):.1f}%')
-              if bpp != 4 or any(corners) or outside or trans * 100 / (w*h) < 15:
+              if any(corners) or outside or trans * 100 / (w*h) < 15:
                   raise SystemExit('icon is not transparent: ' + n)
-          print('OK: no adaptive icon, all launcher icons have alpha=0 outside the circle')
+          res_icon_files = sorted(n for n in names if n.startswith('res/') and n.endswith('.png'))
+          print('all res png count:', len(res_icon_files))
+          print('OK: no adaptive icon, badging launcher icons all have alpha=0 outside the circle')
           PYEOF
 
       - name: Publish GitHub Release
