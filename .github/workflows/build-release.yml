@@ -98,7 +98,8 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew :app:assembleRelease --no-daemon --stacktrace \
-            "-PversionCode=$((GITHUB_RUN_NUMBER + 1))"
+            "-PversionCode=$((GITHUB_RUN_NUMBER + 1))" \
+            "-PversionName=1.0.1-zh"
 
       - name: Align and sign the release APK
         id: sign
@@ -122,7 +123,7 @@ jobs:
           KEY_PASS="$(tr -d '\r\n' < "$keydir/key-password.txt")"
           ALIAS_NAME="$(tr -d '\r\n' < "$keydir/alias.txt")"
           export KS_PASS KEY_PASS ALIAS_NAME
-          out="dist/teldrive-android-1.0.0-zh-release.apk"
+          out="dist/teldrive-android-1.0.1-zh-release.apk"
           "$build_tools/apksigner" sign \
             --ks "$KEYSTORE_FILE" \
             --ks-key-alias "$ALIAS_NAME" \
@@ -149,12 +150,13 @@ jobs:
           APK_PATH: ${{ steps.sign.outputs.apk }}
         run: |
           set -euo pipefail
-          tag="v1.0.0-zh"
+          tag="v1.0.1-zh"
           notes="$RUNNER_TEMP/release-notes.md"
           {
-            echo "## Teldrive Android 简体中文正式版 v1.0.0-zh"
+            echo "## Teldrive Android 简体中文正式版 v1.0.1-zh"
             echo ""
             echo "- 简体中文界面翻译（values-zh-rCN，232 条文案）"
+            echo "- 新增设置项「跟随系统字体」（外观分组，默认开启）：开启时全局文字跟随系统字体，关闭则恢复内置 Inter / JetBrains Mono 字体（即 1.0.0-zh 的样式）"
             echo "- 来源提交：\`$GITHUB_SHA\`（分支 \`$GITHUB_REF_NAME\`）"
             echo "- 已用固定 release 密钥签名（RSA 4096，别名 teldrive，有效期至约 2054-05-18）"
             echo ""
@@ -172,7 +174,7 @@ jobs:
             gh release upload "$tag" "$APK_PATH" --clobber
             gh release edit "$tag" --notes-file "$notes"
           else
-            gh release create "$tag" "$APK_PATH" --title "Teldrive Android 简体中文版 v1.0.0-zh" --notes-file "$notes" --target "$GITHUB_SHA"
+            gh release create "$tag" "$APK_PATH" --title "Teldrive Android 简体中文版 v1.0.1-zh" --notes-file "$notes" --target "$GITHUB_SHA"
           fi
 
       - name: Upload APK artifact

@@ -132,6 +132,7 @@ internal fun SettingsScreen(
         onVerifySession = model::verifySession,
         onSelectThemeMode = model::setThemeMode,
         onToggleDynamicColor = model::setDynamicColor,
+        onToggleFollowSystemFont = model::setFollowSystemFont,
         onRequestDialog = model::requestDialog,
         modifier = modifier,
     )
@@ -159,6 +160,7 @@ private fun SettingsContent(
     onVerifySession: () -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onToggleDynamicColor: (Boolean) -> Unit,
+    onToggleFollowSystemFont: (Boolean) -> Unit,
     onRequestDialog: (SettingsConfirmationDialog) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -326,6 +328,45 @@ private fun SettingsContent(
                                 decorative = true,
                             )
                         }
+                    }
+                    OledInsetDivider(startIndent = 58.dp)
+                    val followSystemFontLabel =
+                        stringResource(R.string.settings_follow_system_font)
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .toggleable(
+                                    value = userSettings.followSystemFont,
+                                    enabled = !uiState.isBusy,
+                                    role = Role.Switch,
+                                    onValueChange = { enabled ->
+                                        haptic.performHapticFeedback(
+                                            HapticFeedbackType.TextHandleMove,
+                                        )
+                                        onToggleFollowSystemFont(enabled)
+                                    },
+                                )
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SettingsIconBadge(
+                            iconRes = R.drawable.ic_format_size,
+                            backgroundColor = colors.accentFill,
+                            iconTint = colors.onAccent,
+                        )
+                        Text(
+                            text = followSystemFontLabel,
+                            modifier = Modifier.weight(1f).padding(start = 12.dp, end = 12.dp),
+                            style = type.bodyPrimary,
+                            color = colors.textPrimary,
+                        )
+                        IosSwitch(
+                            checked = userSettings.followSystemFont,
+                            onCheckedChange = {},
+                            enabled = !uiState.isBusy,
+                            decorative = true,
+                        )
                     }
                 }
 
@@ -743,6 +784,7 @@ private fun SettingsPreview() {
             onVerifySession = {},
             onSelectThemeMode = {},
             onToggleDynamicColor = {},
+            onToggleFollowSystemFont = {},
             onRequestDialog = {},
         )
     }
