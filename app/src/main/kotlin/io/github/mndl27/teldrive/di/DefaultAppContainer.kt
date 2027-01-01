@@ -1,7 +1,6 @@
 package io.github.mndl27.teldrive.di
 
 import android.content.Context
-import miao.teldrive.wu.BuildConfig
 import io.github.mndl27.teldrive.core.dispatchers.DefaultDispatcherProvider
 import io.github.mndl27.teldrive.core.dispatchers.DispatcherProvider
 import io.github.mndl27.teldrive.core.network.NetworkConfig
@@ -15,14 +14,15 @@ import io.github.mndl27.teldrive.core.storage.ProfileStore
 import io.github.mndl27.teldrive.core.storage.SettingsStore
 import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
 import io.github.mndl27.teldrive.data.repository.LegacyFileRepository
+import io.github.mndl27.teldrive.data.repository.LegacyMutationRepository
 import io.github.mndl27.teldrive.data.repository.ModernAuthRepository
 import io.github.mndl27.teldrive.data.repository.ModernFileRepository
-import io.github.mndl27.teldrive.data.repository.LegacyMutationRepository
 import io.github.mndl27.teldrive.data.repository.ModernMutationRepository
 import io.github.mndl27.teldrive.data.repository.ServerHealthRepository
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.Json
+import miao.teldrive.wu.BuildConfig
 import okhttp3.CookieJar
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor

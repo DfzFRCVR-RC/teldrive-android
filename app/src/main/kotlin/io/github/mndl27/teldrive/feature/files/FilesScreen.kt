@@ -124,7 +124,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
-import miao.teldrive.wu.R
 import io.github.mndl27.teldrive.core.network.HostClassifier
 import io.github.mndl27.teldrive.core.storage.DownloadedFile
 import io.github.mndl27.teldrive.core.ui.AnchoredMenuPopup
@@ -146,7 +145,9 @@ import io.github.mndl27.teldrive.data.model.SortField
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import miao.teldrive.wu.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -205,8 +206,7 @@ internal fun FilesScreen(
             FilesNotice.ActionFailed -> stringResource(R.string.files_operation_failed)
             FilesNotice.RemoteImportUnsupported ->
                 stringResource(R.string.files_remote_legacy_unsupported)
-            FilesNotice.UploadUnavailable ->
-                stringResource(R.string.files_operation_unavailable)
+            FilesNotice.UploadUnavailable -> stringResource(R.string.files_operation_unavailable)
         }
     LaunchedEffect(uiState.notice) {
         if (noticeText != null) {
@@ -692,7 +692,14 @@ private fun FilesTopUtilityRow(
             Box(
                 modifier =
                     Modifier.onGloballyPositioned { coordinates ->
-                        moreButtonBounds = coordinates.boundsInWindow()
+                        val bounds = coordinates.boundsInWindow()
+                        moreButtonBounds =
+                            IntRect(
+                                bounds.left.roundToInt(),
+                                bounds.top.roundToInt(),
+                                bounds.right.roundToInt(),
+                                bounds.bottom.roundToInt(),
+                            )
                     },
             ) {
                 CircularHeaderIconButton(
@@ -743,8 +750,7 @@ private fun FilesTopUtilityRow(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        text =
-                                            stringResource(R.string.files_remote_upload_action),
+                                        text = stringResource(R.string.files_remote_upload_action),
                                         color = colors.textPrimary,
                                         style = type.bodyPrimary,
                                     )
@@ -785,14 +791,12 @@ private fun FilesTopUtilityRow(
                             SORT_FIELDS.forEach { (field, labelRes) ->
                                 val isSelected = query.sortField == field
                                 val label = stringResource(labelRes)
-                                val itemCd =
-                                    if (isSelected) "$label, $directionSpoken" else label
+                                val itemCd = if (isSelected) "$label, $directionSpoken" else label
                                 DropdownMenuItem(
                                     text = {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement =
-                                                Arrangement.spacedBy(4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
                                             Text(
                                                 text = label,
@@ -807,8 +811,7 @@ private fun FilesTopUtilityRow(
                                                     else SORT_DESCENDING_MARK
                                                 Text(
                                                     text = arrow,
-                                                    modifier =
-                                                        Modifier.clearAndSetSemantics {},
+                                                    modifier = Modifier.clearAndSetSemantics {},
                                                     color = colors.accentOnElevated,
                                                     style = type.bodyPrimary,
                                                 )
@@ -819,8 +822,7 @@ private fun FilesTopUtilityRow(
                                         if (isSelected) {
                                             {
                                                 Icon(
-                                                    painter =
-                                                        painterResource(R.drawable.ic_check),
+                                                    painter = painterResource(R.drawable.ic_check),
                                                     contentDescription = null,
                                                     tint = colors.accentOnElevated,
                                                     modifier = Modifier.size(18.dp),
@@ -2098,7 +2100,8 @@ private fun RemoteJobCard(
     ) {
         Column(
             modifier =
-                Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
+                Modifier.fillMaxWidth()
+                    .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (job.isRefreshing) {
@@ -2110,7 +2113,11 @@ private fun RemoteJobCard(
                     Spacer(Modifier.width(8.dp))
                 }
                 Text(
-                    text = stringResource(R.string.files_remote_job_status, remoteJobStatusLabel(job.status)),
+                    text =
+                        stringResource(
+                            R.string.files_remote_job_status,
+                            remoteJobStatusLabel(job.status),
+                        ),
                     style = type.bodyPrimary,
                     color = colors.onAccentSoft,
                     modifier = Modifier.weight(1f),
@@ -2149,7 +2156,9 @@ private fun remoteJobStatusLabel(status: String): String =
     when (status.lowercase(Locale.ROOT)) {
         "completed" -> stringResource(R.string.files_remote_job_completed)
         "running" -> stringResource(R.string.files_remote_job_running)
-        "pending", "scheduled", "retryable" -> stringResource(R.string.files_remote_job_pending)
+        "pending",
+        "scheduled",
+        "retryable" -> stringResource(R.string.files_remote_job_pending)
         "cancelled" -> stringResource(R.string.files_remote_job_cancelled)
         "discarded" -> stringResource(R.string.files_remote_job_discarded)
         else -> status
@@ -2162,14 +2171,11 @@ private fun UploadQueueSheet(
 ) {
     val colors = TeldriveTheme.colors
     val type = TeldriveTheme.typography
-    val hasFinished =
-        uploads.any {
-            it.status == UploadItemStatus.Done || it.status == UploadItemStatus.Failed
-        }
+    val hasFinished = uploads.any {
+        it.status == UploadItemStatus.Done || it.status == UploadItemStatus.Failed
+    }
     Column(
-        modifier =
-            Modifier.fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2278,13 +2284,15 @@ private fun FolderPickerSheet(
                     R.string.files_move_picker_title_for,
                     picker.entryName.orEmpty(),
                 )
-            FolderPickerMode.ImportDestination ->
-                stringResource(R.string.files_move_picker_title)
+            FolderPickerMode.ImportDestination -> stringResource(R.string.files_move_picker_title)
         }
     val pathLabel =
-        picker.breadcrumbs.drop(1).joinToString(separator = " / ") { it.name }.ifEmpty {
-            stringResource(R.string.files_picker_root)
-        }
+        picker.breadcrumbs
+            .drop(1)
+            .joinToString(separator = " / ") { it.name }
+            .ifEmpty {
+                stringResource(R.string.files_picker_root)
+            }
     val confirmLabel =
         stringResource(
             when (picker.mode) {
@@ -2299,10 +2307,7 @@ private fun FolderPickerSheet(
         contentColor = colors.textPrimary,
     ) {
         Column(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(text = title, style = type.titleMedium, color = colors.textPrimary)
@@ -2546,8 +2551,7 @@ private fun RemoteUploadDialog(
                     )
                     TextButton(
                         onClick = onPickDestination,
-                        colors =
-                            ButtonDefaults.textButtonColors(contentColor = colors.accent),
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.accent),
                     ) {
                         Text(stringResource(R.string.files_picker_choose_destination))
                     }

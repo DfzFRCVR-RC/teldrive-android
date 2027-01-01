@@ -3,7 +3,6 @@ package io.github.mndl27.teldrive.feature.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
@@ -68,8 +66,6 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import miao.teldrive.wu.BuildConfig
-import miao.teldrive.wu.R
 import io.github.mndl27.teldrive.core.storage.ThemeMode
 import io.github.mndl27.teldrive.core.storage.UserSettings
 import io.github.mndl27.teldrive.core.ui.IosSegmentedControl
@@ -82,6 +78,8 @@ import io.github.mndl27.teldrive.core.ui.isolatedUrl
 import io.github.mndl27.teldrive.core.ui.normalizeServerVersion
 import io.github.mndl27.teldrive.core.ui.theme.TeldriveTheme
 import kotlinx.coroutines.delay
+import miao.teldrive.wu.BuildConfig
+import miao.teldrive.wu.R
 
 /**
  * iOS-OLED Settings screen (Spec Section 5), pushed above Files; `< Files` and system Back pop back
@@ -284,8 +282,7 @@ private fun SettingsContent(
                         }
                     }
                     OledInsetDivider(startIndent = 58.dp)
-                    val followSystemFontLabel =
-                        stringResource(R.string.settings_follow_system_font)
+                    val followSystemFontLabel = stringResource(R.string.settings_follow_system_font)
                     Row(
                         modifier =
                             Modifier.fillMaxWidth()

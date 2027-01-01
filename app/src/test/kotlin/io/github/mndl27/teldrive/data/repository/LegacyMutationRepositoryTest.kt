@@ -104,7 +104,8 @@ class LegacyMutationRepositoryTest {
             val generation = saveSignedInServer(server)
             val repository = repository()
 
-            val created = repository.createUpload("folder-1", "report.txt", 11, "text/plain", generation)
+            val created =
+                repository.createUpload("folder-1", "report.txt", 11, "text/plain", generation)
             val session = (created as AuthResult.Success<UploadSessionInfo>).value
             assertTrue(session.partSizeBytes > 0)
             assertEquals(0, server.requestCount)
@@ -134,7 +135,10 @@ class LegacyMutationRepositoryTest {
             assertTrue(partRequest.body?.readUtf8() == "hello world")
 
             server.enqueue(MockResponse(body = """{"id":"new-file"}"""))
-            assertEquals(AuthResult.Success(Unit), repository.completeUpload(session.id, generation))
+            assertEquals(
+                AuthResult.Success(Unit),
+                repository.completeUpload(session.id, generation),
+            )
             val createRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             assertEquals("POST", createRequest.method)
             assertEquals("/proxy%20path/api/files", createRequest.url.encodedPath)
@@ -171,14 +175,20 @@ class LegacyMutationRepositoryTest {
             checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
 
             server.enqueue(MockResponse(body = "{}"))
-            assertEquals(AuthResult.Success(Unit), repository.completeUpload(session.id, generation))
+            assertEquals(
+                AuthResult.Success(Unit),
+                repository.completeUpload(session.id, generation),
+            )
             val createRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             val body = checkNotNull(createRequest.body?.readUtf8())
             assertTrue(body.contains(""""path":"/""""))
             assertTrue(!body.contains("parentId"))
             assertTrue(body.contains(""""mimeType":"application/octet-stream""""))
 
-            assertTrue(repository.importFromUrl("/", "https://example.com/a", generation) is AuthResult.Failure)
+            assertTrue(
+                repository.importFromUrl("/", "https://example.com/a", generation)
+                    is AuthResult.Failure,
+            )
             assertTrue(repository.getJob("job-1", generation) is AuthResult.Failure)
         }
     }

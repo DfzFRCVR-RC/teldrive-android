@@ -12,8 +12,8 @@ import retrofit2.http.Path
  * Manual Retrofit endpoints that need a raw request body (upload parts).
  *
  * The generated `putUploadPart` binds a `java.io.File`, which cannot carry a `content://` stream
- * picked through the system document picker, so the part upload goes through this interface with
- * an OkHttp [RequestBody] carrying exactly one part's bytes.
+ * picked through the system document picker, so the part upload goes through this interface with an
+ * OkHttp [RequestBody] carrying exactly one part's bytes.
  */
 internal interface ModernMutationApi {
     @PUT("v1/uploads/{uploadId}/parts/{partNo}")

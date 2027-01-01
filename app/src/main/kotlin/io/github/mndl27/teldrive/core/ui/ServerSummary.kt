@@ -25,8 +25,8 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import miao.teldrive.wu.R
 import io.github.mndl27.teldrive.core.ui.theme.TeldriveTheme
+import miao.teldrive.wu.R
 
 @Composable
 internal fun ServerSummary(

@@ -39,7 +39,6 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import miao.teldrive.wu.R
 import io.github.mndl27.teldrive.core.keepalive.AuthKeepAliveService
 import io.github.mndl27.teldrive.core.session.SessionState
 import io.github.mndl27.teldrive.core.storage.Credential
@@ -56,6 +55,7 @@ import io.github.mndl27.teldrive.feature.settings.SettingsViewModel
 import io.github.mndl27.teldrive.feature.setup.ServerSetupScreen
 import io.github.mndl27.teldrive.feature.setup.ServerSetupViewModel
 import io.github.mndl27.teldrive.feature.setup.SetupNavigationEvent
+import miao.teldrive.wu.R
 
 @Composable
 fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {

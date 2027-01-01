@@ -62,7 +62,6 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import miao.teldrive.wu.R
 import io.github.mndl27.teldrive.core.storage.ServerApiFamily
 import io.github.mndl27.teldrive.core.storage.ServerProfile
 import io.github.mndl27.teldrive.core.ui.InlineProgress
@@ -79,6 +78,7 @@ import io.github.mndl27.teldrive.core.ui.theme.TeldriveTheme
 import io.github.mndl27.teldrive.data.model.AuthFailure
 import io.github.mndl27.teldrive.data.model.PersonalCredentialType
 import kotlin.math.floor
+import miao.teldrive.wu.R
 
 @Composable
 internal fun LoginScreen(

@@ -35,12 +35,12 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Retrofit
 
 /**
- * Write operations for Teldrive 2.0.14+ (`Modern`): resumable uploads, server-side URL imports
- * and file management (rename / move / trash).
+ * Write operations for Teldrive 2.0.14+ (`Modern`): resumable uploads, server-side URL imports and
+ * file management (rename / move / trash).
  *
  * Only `Modern` servers expose these endpoints; callers gate on [ServerApiFamily] before invoking
- * any method here. Every call mirrors [ModernFileRepository]'s error mapping so `401` reaching
- * this layer surfaces as a generic network failure (the interceptor already tried a refresh).
+ * any method here. Every call mirrors [ModernFileRepository]'s error mapping so `401` reaching this
+ * layer surfaces as a generic network failure (the interceptor already tried a refresh).
  */
 class ModernMutationRepository(
     createAuthenticatedRetrofit: () -> Retrofit,
@@ -54,7 +54,8 @@ class ModernMutationRepository(
      */
     private fun uploadRetrofit(profileGeneration: Long?): Retrofit {
         val base = authenticatedRetrofit.value
-        val client = base.callFactory() as? OkHttpClient ?: return base.forProfile(profileGeneration)
+        val client =
+            base.callFactory() as? OkHttpClient ?: return base.forProfile(profileGeneration)
         val patient =
             client
                 .newBuilder()
@@ -167,7 +168,10 @@ class ModernMutationRepository(
             AuthResult.Success(RemoteImportJob(body.id, body.status.value, body.message))
         }
 
-    override suspend fun getJob(jobId: String, profileGeneration: Long?): AuthResult<RemoteImportJob> =
+    override suspend fun getJob(
+        jobId: String,
+        profileGeneration: Long?,
+    ): AuthResult<RemoteImportJob> =
         authenticatedCall({ AuthResult.Failure(it) }) {
             val response = api<JobsApi>(profileGeneration).getJob(jobId)
             val body = response.body()

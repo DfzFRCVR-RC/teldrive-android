@@ -33,16 +33,16 @@ import retrofit2.Retrofit
  * trash, implemented against the legacy `/api` contract.
  *
  * Upload flow (one Telegram document per part):
- * 1. [createUpload] mints a client-side upload id and remembers the destination and file name;
- *    no request is sent until the first part arrives.
+ * 1. [createUpload] mints a client-side upload id and remembers the destination and file name; no
+ *    request is sent until the first part arrives.
  * 2. [uploadPart] posts each part's bytes to `POST /api/uploads/{uploadId}` with the file name,
  *    part name, part number and channel hints. The server stores the part and answers with its
  *    stored size, which is accumulated for the final `size` field.
  * 3. [completeUpload] posts the `File` metadata to `POST /api/files` with `uploadId`, letting the
  *    server pick the parts it saved for that upload and clean up the staging rows.
  *
- * The 1.8.3 server has no server-side URL import, so [importFromUrl] and [getJob] always fail;
- * the view model tells the user that this needs a Teldrive 2.x server before ever calling them.
+ * The 1.8.3 server has no server-side URL import, so [importFromUrl] and [getJob] always fail; the
+ * view model tells the user that this needs a Teldrive 2.x server before ever calling them.
  */
 class LegacyMutationRepository(
     createAuthenticatedRetrofit: () -> Retrofit,
@@ -65,7 +65,8 @@ class LegacyMutationRepository(
      */
     private fun uploadRetrofit(profileGeneration: Long?): Retrofit {
         val base = authenticatedRetrofit.value
-        val client = base.callFactory() as? OkHttpClient ?: return base.forProfile(profileGeneration)
+        val client =
+            base.callFactory() as? OkHttpClient ?: return base.forProfile(profileGeneration)
         val patient =
             client
                 .newBuilder()

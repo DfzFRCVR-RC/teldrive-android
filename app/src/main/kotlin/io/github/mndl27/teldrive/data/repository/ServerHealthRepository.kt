@@ -1,6 +1,5 @@
 package io.github.mndl27.teldrive.data.repository
 
-import miao.teldrive.wu.BuildConfig
 import io.github.mndl27.teldrive.core.dispatchers.DispatcherProvider
 import io.github.mndl27.teldrive.core.network.NormalizedServerUrl
 import io.github.mndl27.teldrive.core.network.ServerUrlNormalizer
@@ -19,6 +18,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
+import miao.teldrive.wu.BuildConfig
 import retrofit2.Response
 import retrofit2.Retrofit
 

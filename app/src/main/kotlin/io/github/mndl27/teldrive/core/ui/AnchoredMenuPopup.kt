@@ -160,8 +160,7 @@ private class AnchoredMenuPositionProvider(
         val spaceAbove = anchorBounds.top - gapPx - marginPx
         val placeBelow = popupHeight <= spaceBelow || spaceBelow >= spaceAbove
         val desiredY =
-            if (placeBelow) anchorBounds.bottom + gapPx
-            else anchorBounds.top - gapPx - popupHeight
+            if (placeBelow) anchorBounds.bottom + gapPx else anchorBounds.top - gapPx - popupHeight
         val maxY = (windowHeight - popupHeight - marginPx).coerceAtLeast(marginPx)
         val y = desiredY.coerceIn(marginPx, maxY)
 

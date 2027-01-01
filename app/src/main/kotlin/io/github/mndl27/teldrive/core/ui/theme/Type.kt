@@ -152,6 +152,8 @@ private fun teldriveTypography(scale: TeldriveTextStyles, displayFont: FontFamil
 /** Material 3 typography backed by bundled [InterFontFamily] so M3 dialogs and inputs match. */
 val TeldriveTypography: Typography = teldriveTypography(TeldriveTextScale, InterFontFamily)
 
-/** Material 3 typography backed by [SystemFontFamily] so M3 dialogs and inputs follow the system. */
+/**
+ * Material 3 typography backed by [SystemFontFamily] so M3 dialogs and inputs follow the system.
+ */
 val SystemTeldriveTypography: Typography =
     teldriveTypography(SystemTeldriveTextScale, SystemFontFamily)

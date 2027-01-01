@@ -1,6 +1,5 @@
 package io.github.mndl27.teldrive.di
 
-import miao.teldrive.wu.BuildConfig
 import io.github.mndl27.teldrive.core.network.NetworkConfig
 import io.github.mndl27.teldrive.core.network.NetworkConfig.originKey
 import io.github.mndl27.teldrive.core.storage.Credential
@@ -19,6 +18,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import miao.teldrive.wu.BuildConfig
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer

@@ -42,8 +42,6 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import miao.teldrive.wu.BuildConfig
-import miao.teldrive.wu.R
 import io.github.mndl27.teldrive.core.network.NormalizedServerUrl
 import io.github.mndl27.teldrive.core.network.UrlValidationError
 import io.github.mndl27.teldrive.core.ui.OledGroupedCard
@@ -54,6 +52,8 @@ import io.github.mndl27.teldrive.core.ui.isolatedUrl
 import io.github.mndl27.teldrive.core.ui.theme.TeldriveTheme
 import io.github.mndl27.teldrive.data.repository.ProbeError
 import io.github.mndl27.teldrive.data.repository.SUPPORTED_LEGACY_VERSION
+import miao.teldrive.wu.BuildConfig
+import miao.teldrive.wu.R
 
 @Composable
 internal fun ServerSetupScreen(

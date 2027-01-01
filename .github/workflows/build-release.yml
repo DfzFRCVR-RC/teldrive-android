@@ -221,12 +221,12 @@ jobs:
           APK_PATH: ${{ steps.sign.outputs.apk }}
         run: |
           set -euo pipefail
-          tag="v1.0.0-miao"
+          tag="v1.0.0"
           notes="$RUNNER_TEMP/release-notes.md"
           {
-            echo "## Teldrive Android 简体中文正式版 1.0.0（新包名 miao.teldrive.wu）"
+            echo "## Teldrive Android 简体中文正式版 1.0.0"
             echo ""
-            echo "- 新包名 \`miao.teldrive.wu\` 的首个正式版，版本号 1.0.0；Release tag 用 v1.0.0-miao，以区别于旧包名的 v1.0.0-zh"
+            echo "- 新包名 \`miao.teldrive.wu\` 的首个正式版，版本号 1.0.0；Release tag 为 v1.0.0"
             echo "- 应用包名（applicationId）改为 \`miao.teldrive.wu\`，可与旧版并存安装"
             echo "- 启动图标：改用圆形透明 PNG（取消 adaptive icon，桌面直接读取带 alpha 的圆形图标），圆外不再出现黑色底"
             echo "- 配色更新：天蓝 + 浅蓝为主色，橙/粉/绿/紫小面积点缀，去除深蓝与动态取色"
@@ -252,7 +252,7 @@ jobs:
             gh release upload "$tag" "$APK_PATH" --clobber
             gh release edit "$tag" --notes-file "$notes"
           else
-            gh release create "$tag" "$APK_PATH" --title "Teldrive Android 简体中文版 1.0.0（miao.teldrive.wu）" --notes-file "$notes" --target "$GITHUB_SHA"
+            gh release create "$tag" "$APK_PATH" --title "1.0.0" --notes-file "$notes" --target "$GITHUB_SHA"
           fi
 
       - name: Upload APK artifact

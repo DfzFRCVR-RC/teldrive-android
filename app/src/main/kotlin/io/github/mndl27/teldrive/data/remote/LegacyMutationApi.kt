@@ -53,11 +53,9 @@ internal interface LegacyMutationApi {
     ): Response<LegacyUploadPart>
 }
 
-@Serializable
-internal data class LegacyFileUpdateRequest(val name: String)
+@Serializable internal data class LegacyFileUpdateRequest(val name: String)
 
-@Serializable
-internal data class LegacyFileDeleteRequest(val ids: List<String>)
+@Serializable internal data class LegacyFileDeleteRequest(val ids: List<String>)
 
 @Serializable
 internal data class LegacyFileMoveRequest(val ids: List<String>, val destinationParent: String)

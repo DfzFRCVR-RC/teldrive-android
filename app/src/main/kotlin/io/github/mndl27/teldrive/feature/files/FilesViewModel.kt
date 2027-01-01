@@ -770,19 +770,19 @@ internal class FilesViewModel(
         }
         if (requireMutationRepository() == null) return
         val parentId = state.value.breadcrumbs.lastOrNull()?.id
-        val items =
-            uris.map { uri ->
-                val (displayName, size) = queryDocument(resolver, uri)
-                UploadItemUi(
-                    id = UUID.randomUUID().toString(),
-                    name = displayName?.takeIf { it.isNotBlank() }
+        val items = uris.map { uri ->
+            val (displayName, size) = queryDocument(resolver, uri)
+            UploadItemUi(
+                id = UUID.randomUUID().toString(),
+                name =
+                    displayName?.takeIf { it.isNotBlank() }
                         ?: uri.lastPathSegment?.takeIf { it.isNotBlank() }
                         ?: "file",
-                    totalBytes = size,
-                    uri = uri,
-                    parentId = parentId,
-                )
-            }
+                totalBytes = size,
+                uri = uri,
+                parentId = parentId,
+            )
+        }
         state.update { it.copy(uploads = it.uploads + items, uploadsSheetOpen = true) }
         ensureUploadWorker()
     }
@@ -824,8 +824,7 @@ internal class FilesViewModel(
                 mimeType = resolver.getType(uri),
                 profileGeneration = profileGeneration,
             )
-        val session =
-            (created as? AuthResult.Success)?.value ?: return markUploadFailed(item.id)
+        val session = (created as? AuthResult.Success)?.value ?: return markUploadFailed(item.id)
         val partSize = session.partSizeBytes
         if (partSize <= 0L || partSize > MAX_PART_BYTES) return markUploadFailed(item.id)
         val buffer = ByteArray(partSize.toInt())
@@ -838,22 +837,20 @@ internal class FilesViewModel(
             } catch (_: SecurityException) {
                 null
             } ?: return markUploadFailed(item.id)
-        val uploaded =
-            stream.use { input ->
-                var partNo = 1
-                while (true) {
-                    val read = readFully(input, buffer)
-                    if (read <= 0) break
-                    val body = if (read == buffer.size) buffer else buffer.copyOf(read)
-                    val part =
-                        repo.uploadPart(session.id, partNo, body, profileGeneration)
-                    if (part is AuthResult.Failure) return@use false
-                    sent += read
-                    updateUpload(item.id) { it.copy(bytesSent = sent) }
-                    partNo++
-                }
-                true
+        val uploaded = stream.use { input ->
+            var partNo = 1
+            while (true) {
+                val read = readFully(input, buffer)
+                if (read <= 0) break
+                val body = if (read == buffer.size) buffer else buffer.copyOf(read)
+                val part = repo.uploadPart(session.id, partNo, body, profileGeneration)
+                if (part is AuthResult.Failure) return@use false
+                sent += read
+                updateUpload(item.id) { it.copy(bytesSent = sent) }
+                partNo++
             }
+            true
+        }
         if (!uploaded) return markUploadFailed(item.id)
         val completed = repo.completeUpload(session.id, profileGeneration)
         if (completed is AuthResult.Failure) return markUploadFailed(item.id)
@@ -944,8 +941,7 @@ internal class FilesViewModel(
                         )
                     }
                 }
-                is AuthResult.Failure ->
-                    state.update { it.copy(notice = FilesNotice.ActionFailed) }
+                is AuthResult.Failure -> state.update { it.copy(notice = FilesNotice.ActionFailed) }
             }
         }
     }
@@ -954,8 +950,7 @@ internal class FilesViewModel(
         val repo = requireMutationRepository() ?: return
         val job = state.value.remoteJob ?: return
         if (job.isRefreshing) return
-        val snapshot =
-            sessionManager.requestSnapshot()?.takeIf { it.profile == profile } ?: return
+        val snapshot = sessionManager.requestSnapshot()?.takeIf { it.profile == profile } ?: return
         state.update { it.copy(remoteJob = it.remoteJob?.copy(isRefreshing = true)) }
         viewModelScope.launch(dispatchers.main) {
             when (val result = repo.getJob(job.id, snapshot.profileGeneration)) {
@@ -995,8 +990,7 @@ internal class FilesViewModel(
                     state.update { it.copy(notice = FilesNotice.Renamed(name)) }
                     refresh()
                 }
-                is AuthResult.Failure ->
-                    state.update { it.copy(notice = FilesNotice.ActionFailed) }
+                is AuthResult.Failure -> state.update { it.copy(notice = FilesNotice.ActionFailed) }
             }
         }
     }
@@ -1010,8 +1004,7 @@ internal class FilesViewModel(
                     state.update { it.copy(notice = FilesNotice.Deleted(entry.name)) }
                     refresh()
                 }
-                is AuthResult.Failure ->
-                    state.update { it.copy(notice = FilesNotice.ActionFailed) }
+                is AuthResult.Failure -> state.update { it.copy(notice = FilesNotice.ActionFailed) }
             }
         }
     }
@@ -1034,11 +1027,13 @@ internal class FilesViewModel(
     }
 
     fun openDestinationPicker() {
-        if (profile.apiFamily != ServerApiFamily.Modern || requireMutationRepository() == null) return
+        if (profile.apiFamily != ServerApiFamily.Modern || requireMutationRepository() == null)
+            return
         pickerGeneration++
         state.update {
             it.copy(
-                picker = FolderPickerUi(mode = FolderPickerMode.ImportDestination, isLoading = true),
+                picker =
+                    FolderPickerUi(mode = FolderPickerMode.ImportDestination, isLoading = true),
             )
         }
         loadPickerFolders()
@@ -1097,7 +1092,9 @@ internal class FilesViewModel(
         val snapshot =
             sessionManager.requestSnapshot()?.takeIf { it.profile == profile }
                 ?: run {
-                    state.update { it.copy(picker = it.picker?.copy(isLoading = false, loadFailed = true)) }
+                    state.update {
+                        it.copy(picker = it.picker?.copy(isLoading = false, loadFailed = true))
+                    }
                     return
                 }
         val generation = pickerGeneration
@@ -1128,8 +1125,7 @@ internal class FilesViewModel(
                 is AuthResult.Failure ->
                     state.update { current ->
                         current.copy(
-                            picker =
-                                current.picker?.copy(isLoading = false, loadFailed = true),
+                            picker = current.picker?.copy(isLoading = false, loadFailed = true),
                         )
                     }
             }
