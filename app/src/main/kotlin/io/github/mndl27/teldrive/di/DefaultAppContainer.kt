@@ -17,6 +17,7 @@ import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
 import io.github.mndl27.teldrive.data.repository.LegacyFileRepository
 import io.github.mndl27.teldrive.data.repository.ModernAuthRepository
 import io.github.mndl27.teldrive.data.repository.ModernFileRepository
+import io.github.mndl27.teldrive.data.repository.LegacyMutationRepository
 import io.github.mndl27.teldrive.data.repository.ModernMutationRepository
 import io.github.mndl27.teldrive.data.repository.ServerHealthRepository
 import java.io.File
@@ -123,6 +124,10 @@ internal constructor(
 
     override val legacyFileRepository: LegacyFileRepository by lazy {
         LegacyFileRepository(::createAuthenticatedRetrofit, dispatchers)
+    }
+
+    override val legacyMutationRepository: LegacyMutationRepository by lazy {
+        LegacyMutationRepository(::createAuthenticatedRetrofit, dispatchers)
     }
 
     override val baseOkHttpClient: OkHttpClient by lazy {

@@ -45,7 +45,7 @@ import retrofit2.Retrofit
 class ModernMutationRepository(
     createAuthenticatedRetrofit: () -> Retrofit,
     private val dispatchers: DispatcherProvider,
-) {
+) : FileMutationRepository {
     private val authenticatedRetrofit = lazy(createAuthenticatedRetrofit)
 
     /**
@@ -68,7 +68,7 @@ class ModernMutationRepository(
     private inline fun <reified T> api(profileGeneration: Long?): T =
         authenticatedRetrofit.value.forProfile(profileGeneration).create(T::class.java)
 
-    suspend fun createUpload(
+    override suspend fun createUpload(
         parentId: String?,
         name: String,
         sizeBytes: Long,
@@ -100,7 +100,7 @@ class ModernMutationRepository(
             AuthResult.Success(UploadSessionInfo(id = body.id, partSizeBytes = partSize))
         }
 
-    suspend fun uploadPart(
+    override suspend fun uploadPart(
         uploadId: String,
         partNo: Int,
         bytes: ByteArray,
@@ -123,7 +123,7 @@ class ModernMutationRepository(
             AuthResult.Success(Unit)
         }
 
-    suspend fun completeUpload(
+    override suspend fun completeUpload(
         uploadId: String,
         profileGeneration: Long?,
     ): AuthResult<Unit> =
@@ -139,7 +139,7 @@ class ModernMutationRepository(
         }
 
     /** Queues a server-side pull of one HTTP URL into [destination] (folder UUID or drive path). */
-    suspend fun importFromUrl(
+    override suspend fun importFromUrl(
         destination: String,
         url: String,
         profileGeneration: Long?,
@@ -167,7 +167,7 @@ class ModernMutationRepository(
             AuthResult.Success(RemoteImportJob(body.id, body.status.value, body.message))
         }
 
-    suspend fun getJob(jobId: String, profileGeneration: Long?): AuthResult<RemoteImportJob> =
+    override suspend fun getJob(jobId: String, profileGeneration: Long?): AuthResult<RemoteImportJob> =
         authenticatedCall({ AuthResult.Failure(it) }) {
             val response = api<JobsApi>(profileGeneration).getJob(jobId)
             val body = response.body()
@@ -178,7 +178,7 @@ class ModernMutationRepository(
             AuthResult.Success(RemoteImportJob(body.id, body.status.value, body.message))
         }
 
-    suspend fun renameFile(
+    override suspend fun renameFile(
         fileId: String,
         name: String,
         profileGeneration: Long?,
@@ -194,7 +194,7 @@ class ModernMutationRepository(
         }
 
     /** Moves [fileId] into [parentId]; `null` targets the drive root. */
-    suspend fun moveFile(
+    override suspend fun moveFile(
         fileId: String,
         parentId: String?,
         profileGeneration: Long?,
@@ -219,7 +219,7 @@ class ModernMutationRepository(
         }
 
     /** Moves [fileId] to the server trash (recoverable there, not a permanent delete). */
-    suspend fun trashFile(fileId: String, profileGeneration: Long?): AuthResult<Unit> =
+    override suspend fun trashFile(fileId: String, profileGeneration: Long?): AuthResult<Unit> =
         authenticatedCall({ AuthResult.Failure(it) }) {
             val response = api<FilesApi>(profileGeneration).trashFile(fileId)
             response.errorBody()?.close()

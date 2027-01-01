@@ -283,5 +283,6 @@
     <string name="files_remote_job_discarded">Discarded</string>
     <string name="files_operation_failed">Something went wrong. Please try again.</string>
     <string name="files_operation_legacy_unsupported">This feature requires a Teldrive 2.x server</string>
+    <string name="files_remote_legacy_unsupported">Remote upload needs a Teldrive 2.x server; this 1.8.3 server does not support it</string>
     <string name="files_operation_unavailable">This action isn\'t available right now</string>
 </resources>

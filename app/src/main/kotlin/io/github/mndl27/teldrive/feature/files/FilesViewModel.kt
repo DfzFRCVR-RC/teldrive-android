@@ -22,9 +22,11 @@ import io.github.mndl27.teldrive.data.model.FilePage
 import io.github.mndl27.teldrive.data.model.FolderQuery
 import io.github.mndl27.teldrive.data.model.SearchScope
 import io.github.mndl27.teldrive.data.model.SortField
+import io.github.mndl27.teldrive.data.repository.FileMutationRepository
 import io.github.mndl27.teldrive.data.repository.FileRepository
 import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
 import io.github.mndl27.teldrive.data.repository.LegacyFileRepository
+import io.github.mndl27.teldrive.data.repository.LegacyMutationRepository
 import io.github.mndl27.teldrive.data.repository.ModernAuthRepository
 import io.github.mndl27.teldrive.data.repository.ModernFileRepository
 import io.github.mndl27.teldrive.data.repository.ModernMutationRepository
@@ -149,7 +151,7 @@ internal sealed interface FilesNotice {
 
     data object ActionFailed : FilesNotice
 
-    data object LegacyUnsupported : FilesNotice
+    data object RemoteImportUnsupported : FilesNotice
 
     data object UploadUnavailable : FilesNotice
 }
@@ -201,6 +203,7 @@ internal class FilesViewModel(
     private val hasLegacyStoragePermission: () -> Boolean = { true },
     private val isLegacyStorageDevice: () -> Boolean = { Build.VERSION.SDK_INT < 29 },
     private val mutationRepository: ModernMutationRepository? = null,
+    private val legacyMutationRepository: LegacyMutationRepository? = null,
     private val contentResolver: ContentResolver? = null,
 ) : ViewModel() {
     private val state = MutableStateFlow(FilesUiState())
@@ -717,14 +720,17 @@ internal class FilesViewModel(
         }
     }
 
-    // ── Upload / management / remote import (Modern servers only) ────────────────────────
+    // ── Upload / management / remote import (Modern and Legacy 1.8.3 servers) ────────────
 
-    private fun requireModernRepository(): ModernMutationRepository? {
-        val repo = mutationRepository
-        if (profile.apiFamily != ServerApiFamily.Modern) {
-            state.update { it.copy(notice = FilesNotice.LegacyUnsupported) }
-            return null
+    /** The write-side repository matching the profile's server family, or null when absent. */
+    private fun mutationRepositoryForProfile(): FileMutationRepository? =
+        when (profile.apiFamily) {
+            ServerApiFamily.Modern -> mutationRepository
+            ServerApiFamily.Legacy183 -> legacyMutationRepository
         }
+
+    private fun requireMutationRepository(): FileMutationRepository? {
+        val repo = mutationRepositoryForProfile()
         if (repo == null) {
             state.update { it.copy(notice = FilesNotice.UploadUnavailable) }
             return null
@@ -762,7 +768,7 @@ internal class FilesViewModel(
             state.update { it.copy(notice = FilesNotice.UploadUnavailable) }
             return
         }
-        if (requireModernRepository() == null) return
+        if (requireMutationRepository() == null) return
         val parentId = state.value.breadcrumbs.lastOrNull()?.id
         val items =
             uris.map { uri ->
@@ -802,7 +808,7 @@ internal class FilesViewModel(
     }
 
     private suspend fun uploadOne(item: UploadItemUi) {
-        val repo = mutationRepository ?: return markUploadFailed(item.id)
+        val repo = mutationRepositoryForProfile() ?: return markUploadFailed(item.id)
         val resolver = contentResolver ?: return markUploadFailed(item.id)
         val uri = item.uri ?: return markUploadFailed(item.id)
         val snapshot =
@@ -908,9 +914,13 @@ internal class FilesViewModel(
         return name to size
     }
 
-    /** Queues a server-side pull of [rawUrl] into the chosen destination folder. */
+    /** Queues a server-side pull of [rawUrl] into the chosen destination folder (Modern only). */
     fun startRemoteImport(rawUrl: String) {
-        val repo = requireModernRepository() ?: return
+        if (profile.apiFamily != ServerApiFamily.Modern) {
+            state.update { it.copy(notice = FilesNotice.RemoteImportUnsupported) }
+            return
+        }
+        val repo = requireMutationRepository() ?: return
         val url = rawUrl.trim()
         if (url.isEmpty()) return
         val snapshot =
@@ -941,7 +951,7 @@ internal class FilesViewModel(
     }
 
     fun refreshRemoteJob() {
-        val repo = requireModernRepository() ?: return
+        val repo = requireMutationRepository() ?: return
         val job = state.value.remoteJob ?: return
         if (job.isRefreshing) return
         val snapshot =
@@ -975,7 +985,7 @@ internal class FilesViewModel(
     }
 
     fun renameEntry(entry: DriveEntry, newName: String) {
-        val repo = requireModernRepository() ?: return
+        val repo = requireMutationRepository() ?: return
         val name = newName.trim()
         if (name.isEmpty() || name == entry.name) return
         val snapshot = sessionManager.requestSnapshot()?.takeIf { it.profile == profile } ?: return
@@ -992,7 +1002,7 @@ internal class FilesViewModel(
     }
 
     fun deleteEntry(entry: DriveEntry) {
-        val repo = requireModernRepository() ?: return
+        val repo = requireMutationRepository() ?: return
         val snapshot = sessionManager.requestSnapshot()?.takeIf { it.profile == profile } ?: return
         viewModelScope.launch(dispatchers.main) {
             when (repo.trashFile(entry.id, snapshot.profileGeneration)) {
@@ -1007,7 +1017,7 @@ internal class FilesViewModel(
     }
 
     fun openMovePicker(entry: DriveEntry) {
-        if (requireModernRepository() == null) return
+        if (requireMutationRepository() == null) return
         pickerGeneration++
         state.update {
             it.copy(
@@ -1024,7 +1034,7 @@ internal class FilesViewModel(
     }
 
     fun openDestinationPicker() {
-        if (requireModernRepository() == null) return
+        if (profile.apiFamily != ServerApiFamily.Modern || requireMutationRepository() == null) return
         pickerGeneration++
         state.update {
             it.copy(
@@ -1139,7 +1149,7 @@ internal class FilesViewModel(
             FolderPickerMode.MoveTarget -> {
                 val entryId = picker.entryId ?: return
                 val entryName = picker.entryName ?: return
-                val repo = requireModernRepository() ?: return
+                val repo = requireMutationRepository() ?: return
                 val snapshot =
                     sessionManager.requestSnapshot()?.takeIf { it.profile == profile } ?: return
                 pickerGeneration++

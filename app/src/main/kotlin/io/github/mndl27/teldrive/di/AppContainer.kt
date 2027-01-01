@@ -10,6 +10,7 @@ import io.github.mndl27.teldrive.data.repository.LegacyAuthRepository
 import io.github.mndl27.teldrive.data.repository.LegacyFileRepository
 import io.github.mndl27.teldrive.data.repository.ModernAuthRepository
 import io.github.mndl27.teldrive.data.repository.ModernFileRepository
+import io.github.mndl27.teldrive.data.repository.LegacyMutationRepository
 import io.github.mndl27.teldrive.data.repository.ModernMutationRepository
 import io.github.mndl27.teldrive.data.repository.ServerHealthRepository
 import kotlinx.serialization.json.Json
@@ -55,6 +56,7 @@ interface AppContainer {
     val legacyAuthRepository: LegacyAuthRepository
     val modernFileRepository: ModernFileRepository
     val modernMutationRepository: ModernMutationRepository
+    val legacyMutationRepository: LegacyMutationRepository
     val legacyFileRepository: LegacyFileRepository
 
     fun createProbeRetrofit(baseUrl: String): Retrofit

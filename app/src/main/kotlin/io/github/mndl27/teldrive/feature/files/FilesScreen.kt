@@ -90,6 +90,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -117,16 +119,15 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.core.net.toUri
 import miao.teldrive.wu.R
 import io.github.mndl27.teldrive.core.network.HostClassifier
 import io.github.mndl27.teldrive.core.storage.DownloadedFile
+import io.github.mndl27.teldrive.core.ui.AnchoredMenuPopup
 import io.github.mndl27.teldrive.core.ui.InlineProgress
 import io.github.mndl27.teldrive.core.ui.OledGroupedCard
 import io.github.mndl27.teldrive.core.ui.OledInsetDivider
@@ -202,8 +203,8 @@ internal fun FilesScreen(
             is FilesNotice.RemoteQueued ->
                 stringResource(R.string.files_remote_job_queued_note, notice.jobId)
             FilesNotice.ActionFailed -> stringResource(R.string.files_operation_failed)
-            FilesNotice.LegacyUnsupported ->
-                stringResource(R.string.files_operation_legacy_unsupported)
+            FilesNotice.RemoteImportUnsupported ->
+                stringResource(R.string.files_remote_legacy_unsupported)
             FilesNotice.UploadUnavailable ->
                 stringResource(R.string.files_operation_unavailable)
         }
@@ -580,10 +581,16 @@ private fun FilesTopUtilityRow(
 ) {
     val colors = TeldriveTheme.colors
     val type = TeldriveTheme.typography
-    val density = LocalDensity.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val isLargeFontScale = LocalConfiguration.current.fontScale >= 1.3f
     var moreMenuExpanded by remember { mutableStateOf(false) }
+    var pendingMenuAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var moreButtonBounds by remember { mutableStateOf(IntRect.Zero) }
+
+    fun closeMenuThen(action: () -> Unit) {
+        pendingMenuAction = action
+        moreMenuExpanded = false
+    }
 
     val moreOptionsLabel = stringResource(R.string.files_more_options)
     val settingsLabel = stringResource(R.string.files_settings_action)
@@ -682,176 +689,190 @@ private fun FilesTopUtilityRow(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box {
+            Box(
+                modifier =
+                    Modifier.onGloballyPositioned { coordinates ->
+                        moreButtonBounds = coordinates.boundsInWindow()
+                    },
+            ) {
                 CircularHeaderIconButton(
                     iconRes = R.drawable.ic_more_horiz,
                     description = moreOptionsLabel,
-                    onClick = { moreMenuExpanded = true },
+                    onClick = {
+                        pendingMenuAction = null
+                        moreMenuExpanded = true
+                    },
                 )
-                if (moreMenuExpanded) {
-                    // Anchored directly under the trigger button, translucent so the list stays
-                    // faintly visible behind the menu.
-                    Popup(
-                        alignment = Alignment.TopEnd,
-                        offset = IntOffset(0, with(density) { 46.dp.roundToPx() }),
-                        onDismissRequest = { moreMenuExpanded = false },
-                        properties = PopupProperties(focusable = true),
+                AnchoredMenuPopup(
+                    expanded = moreMenuExpanded,
+                    anchorBounds = moreButtonBounds,
+                    onDismissRequest = { moreMenuExpanded = false },
+                    onDismissed = {
+                        val action = pendingMenuAction
+                        pendingMenuAction = null
+                        action?.invoke()
+                    },
+                ) {
+                    Surface(
+                        modifier = Modifier.widthIn(min = 232.dp, max = 300.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.surfaceElevated.copy(alpha = MENU_CONTAINER_ALPHA),
+                        border = BorderStroke(0.5.dp, colors.divider),
+                        shadowElevation = 10.dp,
                     ) {
-                        Surface(
-                            modifier = Modifier.widthIn(min = 232.dp, max = 300.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            color = colors.surfaceElevated.copy(alpha = MENU_CONTAINER_ALPHA),
-                            border = BorderStroke(0.5.dp, colors.divider),
-                            shadowElevation = 10.dp,
+                        Column(
+                            modifier =
+                                Modifier.padding(vertical = 6.dp)
+                                    .verticalScroll(rememberScrollState()),
                         ) {
-                            Column(
-                                modifier =
-                                    Modifier.padding(vertical = 6.dp)
-                                        .verticalScroll(rememberScrollState()),
-                            ) {
-                                MenuSectionTitle(stringResource(R.string.files_actions_label))
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = stringResource(R.string.files_upload_action),
-                                            color = colors.textPrimary,
-                                            style = type.bodyPrimary,
-                                        )
-                                    },
-                                    onClick = {
-                                        moreMenuExpanded = false
+                            MenuSectionTitle(stringResource(R.string.files_actions_label))
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.files_upload_action),
+                                        color = colors.textPrimary,
+                                        style = type.bodyPrimary,
+                                    )
+                                },
+                                onClick = {
+                                    closeMenuThen {
                                         onUploadFiles()
-                                    },
-                                )
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text =
+                                            stringResource(R.string.files_remote_upload_action),
+                                        color = colors.textPrimary,
+                                        style = type.bodyPrimary,
+                                    )
+                                },
+                                onClick = {
+                                    closeMenuThen {
+                                        onRemoteUpload()
+                                    }
+                                },
+                            )
+                            if (uploadCount > 0) {
                                 DropdownMenuItem(
                                     text = {
                                         Text(
                                             text =
-                                                stringResource(R.string.files_remote_upload_action),
-                                            color = colors.textPrimary,
+                                                stringResource(
+                                                    R.string.files_upload_queue_action,
+                                                    uploadCount,
+                                                ),
+                                            color = colors.accent,
                                             style = type.bodyPrimary,
                                         )
                                     },
                                     onClick = {
-                                        moreMenuExpanded = false
-                                        onRemoteUpload()
+                                        closeMenuThen {
+                                            onOpenUploads()
+                                        }
                                     },
                                 )
-                                if (uploadCount > 0) {
-                                    DropdownMenuItem(
-                                        text = {
+                            }
+                            OledInsetDivider(startIndent = 12.dp, endIndent = 12.dp)
+                            MenuSectionTitle(stringResource(R.string.files_sort_label))
+                            val directionSpoken =
+                                stringResource(
+                                    if (query.ascending) R.string.files_sort_asc
+                                    else R.string.files_sort_desc,
+                                )
+                            SORT_FIELDS.forEach { (field, labelRes) ->
+                                val isSelected = query.sortField == field
+                                val label = stringResource(labelRes)
+                                val itemCd =
+                                    if (isSelected) "$label, $directionSpoken" else label
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement =
+                                                Arrangement.spacedBy(4.dp),
+                                        ) {
                                             Text(
-                                                text =
-                                                    stringResource(
-                                                        R.string.files_upload_queue_action,
-                                                        uploadCount,
-                                                    ),
-                                                color = colors.accent,
+                                                text = label,
+                                                color =
+                                                    if (isSelected) colors.accentOnElevated
+                                                    else colors.textPrimary,
                                                 style = type.bodyPrimary,
                                             )
-                                        },
-                                        onClick = {
-                                            moreMenuExpanded = false
-                                            onOpenUploads()
-                                        },
-                                    )
-                                }
-                                OledInsetDivider(startIndent = 12.dp, endIndent = 12.dp)
-                                MenuSectionTitle(stringResource(R.string.files_sort_label))
-                                val directionSpoken =
-                                    stringResource(
-                                        if (query.ascending) R.string.files_sort_asc
-                                        else R.string.files_sort_desc,
-                                    )
-                                SORT_FIELDS.forEach { (field, labelRes) ->
-                                    val isSelected = query.sortField == field
-                                    val label = stringResource(labelRes)
-                                    val itemCd =
-                                        if (isSelected) "$label, $directionSpoken" else label
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement =
-                                                    Arrangement.spacedBy(4.dp),
-                                            ) {
+                                            if (isSelected) {
+                                                val arrow =
+                                                    if (query.ascending) SORT_ASCENDING_MARK
+                                                    else SORT_DESCENDING_MARK
                                                 Text(
-                                                    text = label,
-                                                    color =
-                                                        if (isSelected) colors.accentOnElevated
-                                                        else colors.textPrimary,
+                                                    text = arrow,
+                                                    modifier =
+                                                        Modifier.clearAndSetSemantics {},
+                                                    color = colors.accentOnElevated,
                                                     style = type.bodyPrimary,
                                                 )
-                                                if (isSelected) {
-                                                    val arrow =
-                                                        if (query.ascending) SORT_ASCENDING_MARK
-                                                        else SORT_DESCENDING_MARK
-                                                    Text(
-                                                        text = arrow,
-                                                        modifier =
-                                                            Modifier.clearAndSetSemantics {},
-                                                        color = colors.accentOnElevated,
-                                                        style = type.bodyPrimary,
-                                                    )
-                                                }
                                             }
+                                        }
+                                    },
+                                    trailingIcon =
+                                        if (isSelected) {
+                                            {
+                                                Icon(
+                                                    painter =
+                                                        painterResource(R.drawable.ic_check),
+                                                    contentDescription = null,
+                                                    tint = colors.accentOnElevated,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        } else {
+                                            null
                                         },
-                                        trailingIcon =
-                                            if (isSelected) {
-                                                {
-                                                    Icon(
-                                                        painter =
-                                                            painterResource(R.drawable.ic_check),
-                                                        contentDescription = null,
-                                                        tint = colors.accentOnElevated,
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
-                                                }
-                                            } else {
-                                                null
-                                            },
-                                        modifier =
-                                            Modifier.semantics {
-                                                selected = isSelected
-                                                role = Role.RadioButton
-                                                contentDescription = itemCd
-                                            },
-                                        onClick = {
-                                            moreMenuExpanded = false
+                                    modifier =
+                                        Modifier.semantics {
+                                            selected = isSelected
+                                            role = Role.RadioButton
+                                            contentDescription = itemCd
+                                        },
+                                    onClick = {
+                                        closeMenuThen {
                                             val nextAscending =
                                                 if (isSelected) !query.ascending
                                                 else query.ascending
                                             onSortChanged(field, nextAscending)
-                                        },
-                                    )
-                                }
-                                OledInsetDivider(startIndent = 12.dp, endIndent = 12.dp)
-                                MenuSectionTitle(stringResource(R.string.files_sort_order_label))
-                                SortDirectionMenuItems(
-                                    ascending = query.ascending,
-                                    onSelectAscending = { asc ->
-                                        moreMenuExpanded = false
-                                        onSortChanged(query.sortField, asc)
-                                    },
-                                )
-                                OledInsetDivider(startIndent = 12.dp, endIndent = 12.dp)
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = stringResource(R.string.files_refresh),
-                                            color =
-                                                if (isRefreshing) colors.textSecondary
-                                                else colors.textPrimary,
-                                            style = type.bodyPrimary,
-                                        )
-                                    },
-                                    enabled = !isRefreshing,
-                                    onClick = {
-                                        moreMenuExpanded = false
-                                        onRefresh()
+                                        }
                                     },
                                 )
                             }
+                            OledInsetDivider(startIndent = 12.dp, endIndent = 12.dp)
+                            MenuSectionTitle(stringResource(R.string.files_sort_order_label))
+                            SortDirectionMenuItems(
+                                ascending = query.ascending,
+                                onSelectAscending = { asc ->
+                                    closeMenuThen {
+                                        onSortChanged(query.sortField, asc)
+                                    }
+                                },
+                            )
+                            OledInsetDivider(startIndent = 12.dp, endIndent = 12.dp)
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.files_refresh),
+                                        color =
+                                            if (isRefreshing) colors.textSecondary
+                                            else colors.textPrimary,
+                                        style = type.bodyPrimary,
+                                    )
+                                },
+                                enabled = !isRefreshing,
+                                onClick = {
+                                    closeMenuThen {
+                                        onRefresh()
+                                    }
+                                },
+                            )
                         }
                     }
                 }

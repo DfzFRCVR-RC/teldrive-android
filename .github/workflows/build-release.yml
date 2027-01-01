@@ -100,7 +100,7 @@ jobs:
           set -euo pipefail
           ./gradlew :app:assembleRelease --no-daemon --stacktrace \
             "-PversionCode=1" \
-            "-PversionName=1.0.0-zh"
+            "-PversionName=1.0.0"
 
       - name: Align and sign the release APK
         id: sign
@@ -124,7 +124,7 @@ jobs:
           KEY_PASS="$(tr -d '\r\n' < "$keydir/key-password.txt")"
           ALIAS_NAME="$(tr -d '\r\n' < "$keydir/alias.txt")"
           export KS_PASS KEY_PASS ALIAS_NAME
-          out="dist/teldrive-android-1.0.0-zh-release.apk"
+          out="dist/teldrive-android-1.0.0-release.apk"
           "$build_tools/apksigner" sign \
             --ks "$KEYSTORE_FILE" \
             --ks-key-alias "$ALIAS_NAME" \
@@ -221,19 +221,19 @@ jobs:
           APK_PATH: ${{ steps.sign.outputs.apk }}
         run: |
           set -euo pipefail
-          tag="v1.0.0-zh-miao"
+          tag="v1.0.0-miao"
           notes="$RUNNER_TEMP/release-notes.md"
           {
-            echo "## Teldrive Android 简体中文正式版 v1.0.0-zh（新包名 miao.teldrive.wu）"
+            echo "## Teldrive Android 简体中文正式版 1.0.0（新包名 miao.teldrive.wu）"
             echo ""
-            echo "- 新包名 \`miao.teldrive.wu\` 的独立首个正式版，版本号从 1.0.0 重新起算；Release tag 用 v1.0.0-zh-miao，以区别于旧包名的 v1.0.0-zh"
+            echo "- 新包名 \`miao.teldrive.wu\` 的首个正式版，版本号 1.0.0；Release tag 用 v1.0.0-miao，以区别于旧包名的 v1.0.0-zh"
             echo "- 应用包名（applicationId）改为 \`miao.teldrive.wu\`，可与旧版并存安装"
             echo "- 启动图标：改用圆形透明 PNG（取消 adaptive icon，桌面直接读取带 alpha 的圆形图标），圆外不再出现黑色底"
             echo "- 配色更新：天蓝 + 浅蓝为主色，橙/粉/绿/紫小面积点缀，去除深蓝与动态取色"
-            echo "- 首页顶部菜单锚定在按钮下方、背景半透明；顶部管排序/刷新/上传，底部只管搜索范围，不再重复"
-            echo "- 新增：多选上传到当前目录（带进度与结果提示）、上传队列面板"
-            echo "- 新增：长按文件/文件夹可重命名、移动到其他目录、删除（移入服务器回收站，带确认）"
-            echo "- 新增：远程上传（填写直链由服务器后台拉取），可查看并刷新任务状态"
+            echo "- 首页顶部菜单恢复弹出/收起动效，贴着「更多」按钮的上方或下方弹出、水平居中，背景半透明；顶部管排序/刷新/上传，底部只管搜索范围，不再重复"
+            echo "- 新增：多选上传到当前目录（带进度与结果提示）、上传队列面板（Teldrive 2.x 与 1.8.3 服务器均可用）"
+            echo "- 新增：长按文件/文件夹可重命名、移动到其他目录、删除（移入服务器回收站，带确认）；Teldrive 2.x 与 1.8.3 服务器均可用"
+            echo "- 新增：远程上传（填写直链由服务器后台拉取），可查看并刷新任务状态；此功能需要 Teldrive 2.x 服务器，1.8.3 会提示不支持"
             echo "- 简体中文界面翻译（values-zh-rCN）与设置项「跟随系统字体」沿用自 1.0.1-zh"
             echo "- 来源提交：\`$GITHUB_SHA\`（分支 \`$GITHUB_REF_NAME\`）"
             echo "- 已用固定 release 密钥签名（RSA 4096，别名 teldrive，有效期至约 2054-05-18）"
@@ -252,7 +252,7 @@ jobs:
             gh release upload "$tag" "$APK_PATH" --clobber
             gh release edit "$tag" --notes-file "$notes"
           else
-            gh release create "$tag" "$APK_PATH" --title "Teldrive Android 简体中文版 v1.0.0-zh（miao.teldrive.wu）" --notes-file "$notes" --target "$GITHUB_SHA"
+            gh release create "$tag" "$APK_PATH" --title "Teldrive Android 简体中文版 1.0.0（miao.teldrive.wu）" --notes-file "$notes" --target "$GITHUB_SHA"
           fi
 
       - name: Upload APK artifact

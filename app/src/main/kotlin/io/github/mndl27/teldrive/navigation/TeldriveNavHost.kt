@@ -244,6 +244,7 @@ fun TeldriveNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                                         ) == PackageManager.PERMISSION_GRANTED
                                     },
                                     mutationRepository = container.modernMutationRepository,
+                                    legacyMutationRepository = container.legacyMutationRepository,
                                     contentResolver = context.contentResolver,
                                 )
                             }
