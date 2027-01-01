@@ -36,7 +36,7 @@ class LegacyMutationRepositoryTest {
             val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             assertEquals("PATCH", request.method)
             assertEquals("/proxy%20path/api/files/file-1", request.url.encodedPath)
-            assertEquals("""{"name":"new.txt"}""", request.body?.readUtf8())
+            assertEquals("""{"name":"new.txt"}""", request.body?.utf8())
             assertEquals("access_token=legacy-tok", request.headers["Cookie"])
 
             server.enqueue(MockResponse(code = 500))
@@ -62,7 +62,7 @@ class LegacyMutationRepositoryTest {
             val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             assertEquals("POST", request.method)
             assertEquals("/proxy%20path/api/files/delete", request.url.encodedPath)
-            assertEquals("""{"ids":["file-2"]}""", request.body?.readUtf8())
+            assertEquals("""{"ids":["file-2"]}""", request.body?.utf8())
         }
     }
 
@@ -82,7 +82,7 @@ class LegacyMutationRepositoryTest {
             assertEquals("/proxy%20path/api/files/move", nested.url.encodedPath)
             assertEquals(
                 """{"ids":["file-2"],"destinationParent":"folder-9"}""",
-                nested.body?.readUtf8(),
+                nested.body?.utf8(),
             )
 
             server.enqueue(MockResponse(body = "{}"))
@@ -93,7 +93,7 @@ class LegacyMutationRepositoryTest {
             val root = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             assertEquals(
                 """{"ids":["file-2"],"destinationParent":"/"}""",
-                root.body?.readUtf8(),
+                root.body?.utf8(),
             )
         }
     }
@@ -132,7 +132,7 @@ class LegacyMutationRepositoryTest {
             assertEquals("false", partRequest.url.queryParameter("encrypted"))
             assertEquals("false", partRequest.url.queryParameter("hashing"))
             assertEquals("11", partRequest.headers["Content-Length"])
-            assertTrue(partRequest.body?.readUtf8() == "hello world")
+            assertTrue(partRequest.body?.utf8() == "hello world")
 
             server.enqueue(MockResponse(body = """{"id":"new-file"}"""))
             assertEquals(
@@ -142,7 +142,7 @@ class LegacyMutationRepositoryTest {
             val createRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
             assertEquals("POST", createRequest.method)
             assertEquals("/proxy%20path/api/files", createRequest.url.encodedPath)
-            val body = checkNotNull(createRequest.body?.readUtf8())
+            val body = checkNotNull(createRequest.body?.utf8())
             assertTrue(body.contains(""""name":"report.txt""""))
             assertTrue(body.contains(""""type":"file""""))
             assertTrue(body.contains(""""size":11"""))
@@ -180,7 +180,7 @@ class LegacyMutationRepositoryTest {
                 repository.completeUpload(session.id, generation),
             )
             val createRequest = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
-            val body = checkNotNull(createRequest.body?.readUtf8())
+            val body = checkNotNull(createRequest.body?.utf8())
             assertTrue(body.contains(""""path":"/""""))
             assertTrue(!body.contains("parentId"))
             assertTrue(body.contains(""""mimeType":"application/octet-stream""""))
@@ -205,8 +205,9 @@ class LegacyMutationRepositoryTest {
                 apiFamily = ServerApiFamily.Legacy183,
             )
         manager.saveProfile(profile)
-        val generation = checkNotNull(manager.requestSnapshot()).profileGeneration
-        val profileId = checkNotNull(manager.requestSnapshot().profile).profileId
+        val snapshot = checkNotNull(manager.requestSnapshot())
+        val generation = snapshot.profileGeneration
+        val profileId = checkNotNull(snapshot.profile).profileId
         assertTrue(
             manager.saveCredential(
                 profileId,
